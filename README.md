@@ -54,3 +54,8 @@ npm run test:coverage
 ```
 
 Команда `npm test` запускает тесты интерфейса без отчёта. HTML-отчёт о покрытии сохраняется в `apps/web/coverage/index.html`.
+
+## Качество кода
+
+- [Ревью MVP](REVIEW.md)
+- [Бэклог технического долга](TODO.md)
