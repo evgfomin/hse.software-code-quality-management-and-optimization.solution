@@ -41,3 +41,15 @@ check-web: format-check-web lint-web typecheck
 test:
 	$(API) python -m pytest
 	$(WEB) npm test
+
+coverage-unit:
+	$(API) python -m pytest tests/unit --cov=app.boards --cov=app.invitations \
+		--cov-branch --cov-fail-under=60 --cov-report=term-missing --cov-report=xml:coverage-unit.xml
+
+coverage-api:
+	$(API) python -m pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml
+
+coverage-web:
+	$(WEB) npm run test:coverage
+
+coverage: coverage-unit coverage-api coverage-web
