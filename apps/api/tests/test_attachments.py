@@ -45,8 +45,7 @@ def test_attachment_round_trip_and_delete(owner, board, new_user, make_card):
     assert outsider.delete(download).status_code == 404
 
     assert client.delete(download).status_code == 204
-    assert client.get(download).status_code == 404
-    assert client.delete(download).status_code == 404
+    check_missing_attachment(client, download)
     assert client.get(url).json()["columns"][0]["cards"][0]["attachments"] == []
 
 
@@ -70,6 +69,13 @@ def test_attachment_size_limit_and_fallback_filename(owner, board, make_card, mo
     )
 
 
+def check_missing_attachment(client, path):
+    for request in (client.get, client.delete):
+        response = request(path)
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Файл не найден."}
+
+
 def test_attachments_are_scoped_to_card_and_deleted_with_it(owner, board, make_card, sessions):
     client, _ = owner
     url, detail = board
@@ -80,9 +86,8 @@ def test_attachments_are_scoped_to_card_and_deleted_with_it(owner, board, make_c
     attached = client.post(card_url + "/attachments", files={"file": ("file.txt", b"test")})
     assert attached.status_code == 201
     attachment_id = attached.json()["id"]
-    other_path = f"{url}/cards/{other['id']}/attachments/{attachment_id}"
-    assert client.get(other_path).status_code == 404
-    assert client.delete(other_path).status_code == 404
+    check_missing_attachment(client, f"{url}/cards/{other['id']}/attachments/{attachment_id}")
+    assert client.get(f"{card_url}/attachments/{attachment_id}").content == b"test"
     assert client.delete(card_url).status_code == 204
     with sessions() as db:
         assert db.get(Attachment, UUID(attachment_id)) is None
