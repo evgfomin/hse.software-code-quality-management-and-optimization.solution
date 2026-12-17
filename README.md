@@ -114,3 +114,4 @@ npm run test:coverage
 - [Бэклог технического долга](TODO.md)
 - [Анализ кода MVP](ANALYSIS.md)
 - [Рефакторинг и сравнение метрик](REFACTORING.md)
+- [Презентация](docs/Презентация.pptx)
