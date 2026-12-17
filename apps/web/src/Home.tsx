@@ -1,16 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { api, boardKey, boardPath, boardsKey, invitationsKey, type Board, type Invitation } from './api';
+import {
+  api,
+  boardKey,
+  boardPath,
+  boardsKey,
+  invitationsKey,
+  type Board,
+  type Invitation,
+} from './api';
 import { formatDate, Modal, Notice, Pending } from './ui';
 
-export function BoardForm({
-  board, onClose,
-}: { board?: Board; onClose: () => void }) {
+export function BoardForm({ board, onClose }: { board?: Board; onClose: () => void }) {
   const client = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { title: string; description: string }) => board
-      ? api<Board>(boardPath(board.id), 'PATCH', body)
-      : api<Board>('/boards', 'POST', body),
+    mutationFn: (body: { title: string; description: string }) =>
+      board ? api<Board>(boardPath(board.id), 'PATCH', body) : api<Board>('/boards', 'POST', body),
     onSuccess: (saved) => {
       void client.invalidateQueries({ queryKey: boardsKey });
       void client.invalidateQueries({ queryKey: boardKey(saved.id) });
@@ -31,14 +36,19 @@ export function BoardForm({
   return (
     <Modal title={board ? 'Настройки доски' : 'Новая доска'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label>Название<input name="title" required maxLength={100} defaultValue={board?.title} /></label>
+        <label>
+          Название
+          <input name="title" required maxLength={100} defaultValue={board?.title} />
+        </label>
         <label>
           Описание
           <textarea name="description" rows={3} maxLength={500} defaultValue={board?.description} />
         </label>
         <Notice error={save.error} />
         <footer className="form-actions">
-          <button type="button" className="button secondary" onClick={onClose}>Отмена</button>
+          <button type="button" className="button secondary" onClick={onClose}>
+            Отмена
+          </button>
           <button type="submit" className="button primary" disabled={save.isPending}>
             {board ? 'Сохранить' : 'Создать доску'}
           </button>
@@ -59,7 +69,9 @@ export function Home({ userId }: { userId: string }) {
           <h1>Мои доски</h1>
           <p>Ваши доски и доски, к которым у вас есть доступ.</p>
         </div>
-        <button className="button primary" onClick={() => setCreating(true)}>＋ Создать доску</button>
+        <button className="button primary" onClick={() => setCreating(true)}>
+          ＋ Создать доску
+        </button>
       </header>
       {boards.isPending && <Pending />}
       <Notice error={boards.error} />
@@ -73,7 +85,9 @@ export function Home({ userId }: { userId: string }) {
         {boards.data?.map((board) => (
           <a className="board-tile" key={board.id} href={'#board/' + board.id}>
             <div className="tile-header">
-              <span className="tile-icon" aria-hidden="true">▥</span>
+              <span className="tile-icon" aria-hidden="true">
+                ▥
+              </span>
               <span className="muted">{board.owner_id === userId ? 'Владелец' : 'Участник'}</span>
             </div>
             <h2>{board.title}</h2>
@@ -86,14 +100,19 @@ export function Home({ userId }: { userId: string }) {
   );
 }
 
-export function Inbox({ invitations, loading, error }: {
-  invitations: Invitation[]; loading: boolean; error: Error | null;
+export function Inbox({
+  invitations,
+  loading,
+  error,
+}: {
+  invitations: Invitation[];
+  loading: boolean;
+  error: Error | null;
 }) {
   const client = useQueryClient();
   const decision = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: 'accepted' | 'declined' }) => (
-      api<void>('/invitations/' + id, 'PATCH', { status })
-    ),
+    mutationFn: ({ id, status }: { id: string; status: 'accepted' | 'declined' }) =>
+      api<void>('/invitations/' + id, 'PATCH', { status }),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: invitationsKey }),
@@ -101,7 +120,9 @@ export function Inbox({ invitations, loading, error }: {
       ]);
     },
   });
-  const ordered = [...invitations].sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+  const ordered = [...invitations].sort(
+    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'),
+  );
 
   return (
     <div className="settings stack">
@@ -112,7 +133,9 @@ export function Inbox({ invitations, loading, error }: {
       {loading && <Pending />}
       <Notice error={error ?? decision.error} />
       {!loading && !error && !invitations.length && (
-        <section className="empty panel"><h2>Приглашений пока нет</h2></section>
+        <section className="empty panel">
+          <h2>Приглашений пока нет</h2>
+        </section>
       )}
       {ordered.length > 0 && (
         <ul className="plain-list inbox">
@@ -120,22 +143,28 @@ export function Inbox({ invitations, loading, error }: {
             <li key={invitation.id} className="panel">
               <div>
                 <h2>
-                  {invitation.status === 'accepted'
-                    ? <a href={'#board/' + invitation.board_id}>{invitation.board_title}</a>
-                    : invitation.board_title}
+                  {invitation.status === 'accepted' ? (
+                    <a href={'#board/' + invitation.board_id}>{invitation.board_title}</a>
+                  ) : (
+                    invitation.board_title
+                  )}
                 </h2>
-                <p className="muted">{invitation.inviter_username} · {formatDate(invitation.created_at)}</p>
+                <p className="muted">
+                  {invitation.inviter_username} · {formatDate(invitation.created_at)}
+                </p>
               </div>
               {invitation.status === 'pending' ? (
                 <div className="inbox-actions">
                   <button
-                    className="button secondary compact" disabled={decision.isPending}
+                    className="button secondary compact"
+                    disabled={decision.isPending}
                     onClick={() => decision.mutate({ id: invitation.id, status: 'declined' })}
                   >
                     Отклонить
                   </button>
                   <button
-                    className="button primary compact" disabled={decision.isPending}
+                    className="button primary compact"
+                    disabled={decision.isPending}
                     onClick={() => decision.mutate({ id: invitation.id, status: 'accepted' })}
                   >
                     Принять

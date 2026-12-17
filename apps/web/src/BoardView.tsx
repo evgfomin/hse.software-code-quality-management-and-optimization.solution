@@ -1,11 +1,34 @@
 import {
-  DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, pointerWithin,
-  useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent,
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  pointerWithin,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { api, boardKey, boardPath, cardPath, type BoardDetail, type Card, type Column, type User } from './api';
+import {
+  api,
+  boardKey,
+  boardPath,
+  cardPath,
+  type BoardDetail,
+  type Card,
+  type Column,
+  type User,
+} from './api';
 import { CardForm } from './CardForm';
 import { BoardForm } from './Home';
 import { Avatar, Modal, Notice, Pending } from './ui';
@@ -30,13 +53,15 @@ const collisionDetection: CollisionDetection = (args) => {
     return card ? [card] : hits;
   }
   return closestCorners({
-    ...args, droppableContainers: args.droppableContainers.filter((item) => item.id !== args.active.id),
+    ...args,
+    droppableContainers: args.droppableContainers.filter((item) => item.id !== args.active.id),
   });
 };
 
 function InviteForm({ board, onClose }: { board: BoardDetail; onClose: () => void }) {
   const send = useMutation({
-    mutationFn: (username: string) => api<void>(boardPath(board.id) + '/invitations', 'POST', { username }),
+    mutationFn: (username: string) =>
+      api<void>(boardPath(board.id) + '/invitations', 'POST', { username }),
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,18 +74,28 @@ function InviteForm({ board, onClose }: { board: BoardDetail; onClose: () => voi
         <label>
           Имя пользователя
           <input
-            name="username" required minLength={3} maxLength={32}
-            autoComplete="off" disabled={send.isSuccess}
+            name="username"
+            required
+            minLength={3}
+            maxLength={32}
+            autoComplete="off"
+            disabled={send.isSuccess}
           />
         </label>
         <Notice error={send.error} />
-        {send.isSuccess && <p className="success" role="status">Приглашение отправлено.</p>}
+        {send.isSuccess && (
+          <p className="success" role="status">
+            Приглашение отправлено.
+          </p>
+        )}
         <footer className="form-actions">
           <button type="button" className="button secondary" onClick={onClose}>
             {send.isSuccess ? 'Готово' : 'Отмена'}
           </button>
           {!send.isSuccess && (
-            <button type="submit" className="button primary" disabled={send.isPending}>Отправить</button>
+            <button type="submit" className="button primary" disabled={send.isPending}>
+              Отправить
+            </button>
           )}
         </footer>
       </form>
@@ -68,12 +103,21 @@ function InviteForm({ board, onClose }: { board: BoardDetail; onClose: () => voi
   );
 }
 
-function ColumnForm({ boardId, column, onClose }: {
-  boardId: string; column?: Column; onClose: () => void;
+function ColumnForm({
+  boardId,
+  column,
+  onClose,
+}: {
+  boardId: string;
+  column?: Column;
+  onClose: () => void;
 }) {
   const client = useQueryClient();
   const endpoint = boardPath(boardId) + '/columns' + (column ? '/' + column.id : '');
-  const onSuccess = () => { void client.invalidateQueries({ queryKey: boardKey(boardId) }); onClose(); };
+  const onSuccess = () => {
+    void client.invalidateQueries({ queryKey: boardKey(boardId) });
+    onClose();
+  };
   const save = useMutation({
     mutationFn: (title: string) => api<void>(endpoint, column ? 'PATCH' : 'POST', { title }),
     onSuccess,
@@ -86,7 +130,10 @@ function ColumnForm({ boardId, column, onClose }: {
   return (
     <Modal title={column ? 'Настройки колонки' : 'Новая колонка'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label>Название<input name="title" required maxLength={100} defaultValue={column?.title} /></label>
+        <label>
+          Название
+          <input name="title" required maxLength={100} defaultValue={column?.title} />
+        </label>
         <Notice error={save.error ?? remove.error} />
         {column && column.cards.length > 0 && (
           <p className="field-note">Удалить можно только пустую колонку.</p>
@@ -94,15 +141,22 @@ function ColumnForm({ boardId, column, onClose }: {
         <footer className="form-actions">
           {column && (
             <button
-              type="button" className="button danger push-left"
+              type="button"
+              className="button danger push-left"
               disabled={column.cards.length > 0 || save.isPending || remove.isPending}
               onClick={() => remove.mutate()}
             >
               Удалить колонку
             </button>
           )}
-          <button type="button" className="button secondary" onClick={onClose}>Отмена</button>
-          <button type="submit" className="button primary" disabled={save.isPending || remove.isPending}>
+          <button type="button" className="button secondary" onClick={onClose}>
+            Отмена
+          </button>
+          <button
+            type="submit"
+            className="button primary"
+            disabled={save.isPending || remove.isPending}
+          >
             {column ? 'Сохранить' : 'Добавить'}
           </button>
         </footer>
@@ -118,7 +172,12 @@ function CardContent({ card, assignee }: { card: Card; assignee?: User }) {
       {card.description && <span className="task-description">{card.description}</span>}
       {(assignee || card.attachments.length > 0) && (
         <span className="task-footer">
-          {assignee && <span className="task-assignee"><Avatar username={assignee.username} />{assignee.username}</span>}
+          {assignee && (
+            <span className="task-assignee">
+              <Avatar username={assignee.username} />
+              {assignee.username}
+            </span>
+          )}
           {card.attachments.length > 0 && <span>Файлы · {card.attachments.length}</span>}
         </span>
       )}
@@ -126,24 +185,42 @@ function CardContent({ card, assignee }: { card: Card; assignee?: User }) {
   );
 }
 
-function TaskCard({ card, assignee, disabled, onOpen }: {
-  card: Card; assignee?: User; disabled: boolean; onOpen: () => void;
+function TaskCard({
+  card,
+  assignee,
+  disabled,
+  onOpen,
+}: {
+  card: Card;
+  assignee?: User;
+  disabled: boolean;
+  onOpen: () => void;
 }) {
   const data: DropData = { columnId: card.column_id, cardId: card.id, title: card.title };
-  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging, isOver } = useSortable({
-    id: card.id, data, disabled: { draggable: disabled, droppable: false },
-  });
+  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging, isOver } =
+    useSortable({
+      id: card.id,
+      data,
+      disabled: { draggable: disabled, droppable: false },
+    });
   return (
     <article
       ref={setNodeRef}
-      className={'task-card' + (isDragging ? ' is-dragging' : '') + (isOver && !isDragging ? ' is-over' : '')}
+      className={
+        'task-card' + (isDragging ? ' is-dragging' : '') + (isOver && !isDragging ? ' is-over' : '')
+      }
     >
       <button type="button" className="task-open" onClick={onOpen}>
         <CardContent card={card} assignee={assignee} />
       </button>
       <button
-        ref={setActivatorNodeRef} className="drag-handle icon-button" type="button"
-        {...attributes} {...listeners} aria-label={'Переместить карточку «' + card.title + '»'} disabled={disabled}
+        ref={setActivatorNodeRef}
+        className="drag-handle icon-button"
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={'Переместить карточку «' + card.title + '»'}
+        disabled={disabled}
       >
         ⠿
       </button>
@@ -151,9 +228,22 @@ function TaskCard({ card, assignee, disabled, onOpen }: {
   );
 }
 
-function BoardLane({ column, index, members, disabled, onEdit, onCreate, onCard }: {
-  column: Column; index: number; members: User[]; disabled: boolean;
-  onEdit: () => void; onCreate: () => void; onCard: (id: string) => void;
+function BoardLane({
+  column,
+  index,
+  members,
+  disabled,
+  onEdit,
+  onCreate,
+  onCard,
+}: {
+  column: Column;
+  index: number;
+  members: User[];
+  disabled: boolean;
+  onEdit: () => void;
+  onCreate: () => void;
+  onCard: (id: string) => void;
 }) {
   const data: DropData = { columnId: column.id, title: column.title };
   const { setNodeRef, isOver } = useDroppable({ id: column.id, data });
@@ -162,22 +252,37 @@ function BoardLane({ column, index, members, disabled, onEdit, onCreate, onCard 
       <header className="lane-header">
         <span className={'lane-dot tone-' + (index % 4)} aria-hidden="true" />
         <h2>{column.title}</h2>
-        <span className="count" aria-label={'Карточек: ' + column.cards.length}>{column.cards.length}</span>
-        <button type="button" className="icon-button" aria-label={'Настройки колонки «' + column.title + '»'} onClick={onEdit}>
+        <span className="count" aria-label={'Карточек: ' + column.cards.length}>
+          {column.cards.length}
+        </span>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={'Настройки колонки «' + column.title + '»'}
+          onClick={onEdit}
+        >
           ⋯
         </button>
       </header>
       <div className="lane-cards">
-        <SortableContext items={column.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={column.cards.map((card) => card.id)}
+          strategy={verticalListSortingStrategy}
+        >
           {column.cards.map((card) => (
             <TaskCard
-              key={card.id} card={card} assignee={members.find((member) => member.id === card.assignee_id)}
-              disabled={disabled} onOpen={() => onCard(card.id)}
+              key={card.id}
+              card={card}
+              assignee={members.find((member) => member.id === card.assignee_id)}
+              disabled={disabled}
+              onOpen={() => onCard(card.id)}
             />
           ))}
         </SortableContext>
       </div>
-      <button type="button" className="add-card" onClick={onCreate}>＋ Добавить карточку</button>
+      <button type="button" className="add-card" onClick={onCreate}>
+        ＋ Добавить карточку
+      </button>
     </section>
   );
 }
@@ -205,10 +310,13 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const boardQuery = useQuery({
-    queryKey, queryFn: () => api<BoardDetail>(boardPath(boardId)), refetchInterval: 15_000,
+    queryKey,
+    queryFn: () => api<BoardDetail>(boardPath(boardId)),
+    refetchInterval: 15_000,
   });
   const move = useMutation({
-    mutationFn: ({ cardId, ...body }: Move) => api<void>(cardPath(boardId, cardId) + '/position', 'PATCH', body),
+    mutationFn: ({ cardId, ...body }: Move) =>
+      api<void>(cardPath(boardId, cardId) + '/position', 'PATCH', body),
     onMutate: async (target) => {
       await client.cancelQueries({ queryKey });
       const previous = client.getQueryData<BoardDetail>(queryKey);
@@ -225,13 +333,20 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const board = boardQuery.data;
-  if (!board) return boardQuery.isPending ? <Pending /> : (
-    <div className="stack"><a href="#boards">← Мои доски</a><Notice error={boardQuery.error} /></div>
-  );
+  if (!board)
+    return boardQuery.isPending ? (
+      <Pending />
+    ) : (
+      <div className="stack">
+        <a href="#boards">← Мои доски</a>
+        <Notice error={boardQuery.error} />
+      </div>
+    );
 
   const cards = board.columns.flatMap((column) => column.cards);
   const active = cards.find((card) => card.id === activeCardId);
-  const selected = dialog?.kind === 'card' ? cards.find((card) => card.id === dialog.cardId) : undefined;
+  const selected =
+    dialog?.kind === 'card' ? cards.find((card) => card.id === dialog.cardId) : undefined;
   const close = () => setDialog(null);
 
   function finishDrag(event: DragEndEvent) {
@@ -247,8 +362,14 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
       const sourceIndex = destination.cards.findIndex((card) => card.id === source.cardId);
       const translated = event.active.rect.current.translated;
       const over = event.over?.rect;
-      const afterTarget = sourceIndex >= 0 ? sourceIndex < targetIndex
-        : Boolean(translated && over && translated.top + translated.height / 2 > over.top + over.height / 2);
+      const afterTarget =
+        sourceIndex >= 0
+          ? sourceIndex < targetIndex
+          : Boolean(
+              translated &&
+              over &&
+              translated.top + translated.height / 2 > over.top + over.height / 2,
+            );
       if (afterTarget) beforeId = destination.cards[targetIndex + 1]?.id ?? null;
     }
     move.mutate({ cardId: source.cardId, column_id: target.columnId, before_card_id: beforeId });
@@ -256,20 +377,33 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
 
   return (
     <div className="board-page">
-      <a className="back-link" href="#boards">← Мои доски</a>
+      <a className="back-link" href="#boards">
+        ← Мои доски
+      </a>
       <header className="page-heading page-heading-row board-heading">
-        <div><h1>{board.title}</h1>{board.description && <p>{board.description}</p>}</div>
+        <div>
+          <h1>{board.title}</h1>
+          {board.description && <p>{board.description}</p>}
+        </div>
         <div className="board-actions">
           {userId === board.owner_id && (
-            <button className="button secondary" onClick={() => setDialog({ kind: 'board' })}>Настройки доски</button>
+            <button className="button secondary" onClick={() => setDialog({ kind: 'board' })}>
+              Настройки доски
+            </button>
           )}
-          <button className="button primary" onClick={() => setDialog({ kind: 'invite' })}>Пригласить</button>
+          <button className="button primary" onClick={() => setDialog({ kind: 'invite' })}>
+            Пригласить
+          </button>
         </div>
       </header>
       <ul className="board-members plain-list" aria-label="Участники доски">
         {board.members.map((member) => (
-          <li key={member.id} title={member.id === board.owner_id ? 'Владелец доски' : 'Участник доски'}>
-            <Avatar username={member.username} />{member.username}
+          <li
+            key={member.id}
+            title={member.id === board.owner_id ? 'Владелец доски' : 'Участник доски'}
+          >
+            <Avatar username={member.username} />
+            {member.username}
           </li>
         ))}
       </ul>
@@ -282,12 +416,15 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
         onDragCancel={() => setActiveCardId(null)}
         accessibility={{
           screenReaderInstructions: {
-            draggable: 'Нажмите пробел, чтобы взять карточку. Перемещайте её стрелками. Нажмите пробел, чтобы положить, или Escape, чтобы отменить.',
+            draggable:
+              'Нажмите пробел, чтобы взять карточку. Перемещайте её стрелками. Нажмите пробел, чтобы положить, или Escape, чтобы отменить.',
           },
           announcements: {
             onDragStart: ({ active: dragged }) => 'Карточка взята: ' + dragged.data.current?.title,
-            onDragOver: ({ over }) => over ? 'Позиция: ' + over.data.current?.title : 'Вне колонки.',
-            onDragEnd: ({ over }) => over ? 'Карточка перемещена.' : 'Карточка осталась на месте.',
+            onDragOver: ({ over }) =>
+              over ? 'Позиция: ' + over.data.current?.title : 'Вне колонки.',
+            onDragEnd: ({ over }) =>
+              over ? 'Карточка перемещена.' : 'Карточка осталась на месте.',
             onDragCancel: () => 'Перемещение отменено.',
           },
         }}
@@ -295,7 +432,11 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
         <div className="lanes">
           {board.columns.map((column, index) => (
             <BoardLane
-              key={column.id} column={column} index={index} members={board.members} disabled={move.isPending}
+              key={column.id}
+              column={column}
+              index={index}
+              members={board.members}
+              disabled={move.isPending}
               onEdit={() => setDialog({ kind: 'column', column })}
               onCreate={() => setDialog({ kind: 'card', columnId: column.id })}
               onCard={(cardId) => setDialog({ kind: 'card', columnId: column.id, cardId })}
@@ -309,7 +450,10 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
           {active && (
             <div className="task-card drag-preview">
               <span className="task-open">
-                <CardContent card={active} assignee={board.members.find((member) => member.id === active.assignee_id)} />
+                <CardContent
+                  card={active}
+                  assignee={board.members.find((member) => member.id === active.assignee_id)}
+                />
               </span>
             </div>
           )}
@@ -317,7 +461,9 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
       </DndContext>
       {dialog?.kind === 'board' && <BoardForm board={board} onClose={close} />}
       {dialog?.kind === 'invite' && <InviteForm board={board} onClose={close} />}
-      {dialog?.kind === 'column' && <ColumnForm boardId={boardId} column={dialog.column} onClose={close} />}
+      {dialog?.kind === 'column' && (
+        <ColumnForm boardId={boardId} column={dialog.column} onClose={close} />
+      )}
       {dialog?.kind === 'card' && (!dialog.cardId || selected) && (
         <CardForm board={board} card={selected} columnId={dialog.columnId} onClose={close} />
       )}

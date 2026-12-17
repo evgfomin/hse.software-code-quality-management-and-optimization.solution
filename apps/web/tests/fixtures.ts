@@ -30,6 +30,10 @@ export const board: BoardDetail = {
   ],
 };
 export const invitation: Invitation = {
-  id: 'invitation-id', board_id: boardId, board_title: board.title,
-  inviter_username: owner.username, status: 'pending', created_at: now,
+  id: 'invitation-id',
+  board_id: boardId,
+  board_title: board.title,
+  inviter_username: owner.username,
+  status: 'pending',
+  created_at: now,
 };

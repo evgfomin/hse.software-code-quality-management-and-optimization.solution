@@ -15,7 +15,11 @@ it('gives precedence to an error and hides an empty notice', () => {
 
 it('opens an accessible dialog and handles its two dismissal controls', () => {
   const close = vi.fn();
-  render(<Modal title="Новая карточка" onClose={close}><p>Содержимое</p></Modal>);
+  render(
+    <Modal title="Новая карточка" onClose={close}>
+      <p>Содержимое</p>
+    </Modal>,
+  );
   const dialog = screen.getByRole('dialog', { name: 'Новая карточка' });
   expect(dialog).toHaveAttribute('open');
   fireEvent.click(within(dialog).getByText('Содержимое'));
@@ -27,7 +31,13 @@ it('opens an accessible dialog and handles its two dismissal controls', () => {
 });
 
 it('renders initials, branding, loading feedback and a Russian date', () => {
-  render(<><Avatar username="яна" /><Brand /><Pending /></>);
+  render(
+    <>
+      <Avatar username="яна" />
+      <Brand />
+      <Pending />
+    </>,
+  );
   expect(screen.getByText('Я')).toHaveAttribute('aria-hidden', 'true');
   expect(screen.getByText('Доски')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('Загрузка…');

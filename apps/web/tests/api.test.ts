@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ApiError, api, boardKey, boardPath, cardPath, getAccount,
-} from '../src/api';
+import { ApiError, api, boardKey, boardPath, cardPath, getAccount } from '../src/api';
 import { json, mockApi, noContent } from './support';
 
 describe('api', () => {
@@ -10,7 +8,9 @@ describe('api', () => {
     const body = { title: 'План' };
     await expect(api('/boards', 'POST', body)).resolves.toEqual({ id: 'board' });
     expect(fetch).toHaveBeenCalledWith('/api/boards', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
   });
 
@@ -19,13 +19,21 @@ describe('api', () => {
     const form = new FormData();
     form.append('file', new File(['abc'], 'proof.txt'));
     await expect(api('/upload', 'POST', form)).resolves.toBeUndefined();
-    expect(fetch).toHaveBeenCalledWith('/api/upload', { method: 'POST', headers: undefined, body: form });
+    expect(fetch).toHaveBeenCalledWith('/api/upload', {
+      method: 'POST',
+      headers: undefined,
+      body: form,
+    });
   });
 
   it('converts an API error to a localized message with the status', async () => {
-    mockApi({ 'POST /api/invite': json({ detail: 'Этот пользователь не принимает приглашения.' }, 403) });
+    mockApi({
+      'POST /api/invite': json({ detail: 'Этот пользователь не принимает приглашения.' }, 403),
+    });
     await expect(api('/invite', 'POST')).rejects.toMatchObject({
-      name: 'ApiError', status: 403, message: 'Этот пользователь не принимает приглашения.',
+      name: 'ApiError',
+      status: 403,
+      message: 'Этот пользователь не принимает приглашения.',
     });
   });
 

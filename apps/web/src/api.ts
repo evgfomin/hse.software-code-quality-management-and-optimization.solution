@@ -71,7 +71,10 @@ export interface CardInput {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message);
     this.name = 'ApiError';
   }
@@ -91,9 +94,10 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   }
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
-    const fallback = response.status === 413
-      ? 'Максимальный размер файла — 10 МБ.'
-      : 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+    const fallback =
+      response.status === 413
+        ? 'Максимальный размер файла — 10 МБ.'
+        : 'Не удалось выполнить запрос. Попробуйте ещё раз.';
     throw new ApiError(response.status, typeof data?.detail === 'string' ? data.detail : fallback);
   }
   if (response.status === 204) return undefined as T;
@@ -125,4 +129,5 @@ export const invitationsKey = ['invitations'] as const;
 export const accountKey = ['account'] as const;
 export const passkeysKey = ['passkeys'] as const;
 export const boardPath = (boardId: string) => '/boards/' + boardId;
-export const cardPath = (boardId: string, cardId: string) => boardPath(boardId) + '/cards/' + cardId;
+export const cardPath = (boardId: string, cardId: string) =>
+  boardPath(boardId) + '/cards/' + cardId;

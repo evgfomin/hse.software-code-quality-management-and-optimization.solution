@@ -6,3 +6,12 @@ services:
       target: dev
     volumes:
       - ./apps/api:/app
+
+  web:
+    build:
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
