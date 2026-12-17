@@ -70,6 +70,9 @@ export interface CardInput {
   assignee_id: string | null;
 }
 
+export const MAX_ATTACHMENT_SIZE_MB = 10;
+export const ATTACHMENT_SIZE_ERROR = `Максимальный размер файла — ${MAX_ATTACHMENT_SIZE_MB} МБ.`;
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -80,26 +83,27 @@ export class ApiError extends Error {
   }
 }
 
+async function errorMessage(response: Response): Promise<string> {
+  const data = await response.json().catch(() => undefined);
+  if (typeof data?.detail === 'string') return data.detail;
+  return response.status === 413
+    ? ATTACHMENT_SIZE_ERROR
+    : 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+}
+
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const isForm = body instanceof FormData;
+  const sendJson = body !== undefined && !(body instanceof FormData);
   let response: Response;
   try {
     response = await fetch('/api' + path, {
       method,
-      headers: body === undefined || isForm ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined || isForm ? body : JSON.stringify(body),
+      headers: sendJson ? { 'Content-Type': 'application/json' } : undefined,
+      body: sendJson ? JSON.stringify(body) : body,
     });
   } catch {
     throw new Error('Не удалось связаться с сервером. Проверьте подключение.');
   }
-  if (!response.ok) {
-    const data = await response.json().catch(() => undefined);
-    const fallback =
-      response.status === 413
-        ? 'Максимальный размер файла — 10 МБ.'
-        : 'Не удалось выполнить запрос. Попробуйте ещё раз.';
-    throw new ApiError(response.status, typeof data?.detail === 'string' ? data.detail : fallback);
-  }
+  if (!response.ok) throw new ApiError(response.status, await errorMessage(response));
   if (response.status === 204) return undefined as T;
   return response.json();
 }
