@@ -23,10 +23,13 @@ def invite(board_id: UUID, body: InviteInput, user: CurrentUser, db: Db) -> None
         raise HTTPException(409, "Пользователь уже состоит на этой доске.")
     if not target.allow_invites:
         raise HTTPException(403, "Этот пользователь не принимает приглашения.")
-    pending = db.scalar(select(Invitation.id).where(
-        Invitation.board_id == board_id, Invitation.invitee_id == target.id,
-        Invitation.status == "pending",
-    ))
+    pending = db.scalar(
+        select(Invitation.id).where(
+            Invitation.board_id == board_id,
+            Invitation.invitee_id == target.id,
+            Invitation.status == "pending",
+        )
+    )
     if pending is not None:
         raise HTTPException(409, "Приглашение уже отправлено.")
     db.add(Invitation(board_id=board_id, inviter_id=user.id, invitee_id=target.id))
@@ -39,12 +42,17 @@ def inbox(user: CurrentUser, db: Db) -> list[InvitationSummary]:
         select(Invitation, Board.title, User.username)
         .join(Board, Board.id == Invitation.board_id)
         .join(User, User.id == Invitation.inviter_id)
-        .where(Invitation.invitee_id == user.id).order_by(Invitation.created_at.desc(), Invitation.id)
+        .where(Invitation.invitee_id == user.id)
+        .order_by(Invitation.created_at.desc(), Invitation.id)
     )
     return [
         InvitationSummary(
-            id=invitation.id, board_id=invitation.board_id, board_title=title,
-            inviter_username=username, status=invitation.status, created_at=invitation.created_at,
+            id=invitation.id,
+            board_id=invitation.board_id,
+            board_title=title,
+            inviter_username=username,
+            status=invitation.status,
+            created_at=invitation.created_at,
         )
         for invitation, title, username in records
     ]
@@ -52,9 +60,12 @@ def inbox(user: CurrentUser, db: Db) -> list[InvitationSummary]:
 
 @router.patch("/invitations/{invitation_id}", status_code=204)
 def respond(invitation_id: UUID, body: InviteDecision, user: CurrentUser, db: Db) -> None:
-    invitation = db.scalar(select(Invitation).where(
-        Invitation.id == invitation_id, Invitation.invitee_id == user.id,
-    ))
+    invitation = db.scalar(
+        select(Invitation).where(
+            Invitation.id == invitation_id,
+            Invitation.invitee_id == user.id,
+        )
+    )
     if invitation is None:
         raise HTTPException(404, "Приглашение не найдено.")
     db.scalar(select(Board).where(Board.id == invitation.board_id).with_for_update())

@@ -5,6 +5,7 @@ dist/
 __pycache__/
 .pytest_cache/
 .coverage
+apps/api/coverage*.xml
 coverage/
 *.py[cod]
 .DS_Store

@@ -1,0 +1,28 @@
+[tool.black]
+target-version = ["py313"]
+line-length = 100
+
+[tool.pylint.main]
+recursive = true
+persistent = false
+# Alembic описывает динамические методы context и op в файлах .pyi.
+prefer-stubs = true
+
+[tool.pylint."messages control"]
+# Документацию добавляем там, где поведение неочевидно из кода.
+disable = ["missing-module-docstring", "missing-class-docstring", "missing-function-docstring"]
+
+[tool.pylint.basic]
+# Фабрика сессий SQLAlchemy и служебные имена миграций Alembic.
+good-names-rgxs = [
+    "^SessionLocal$",
+    "^(revision|down_revision|branch_labels|depends_on)$",
+    "^[0-9]+_[a-z_]+$",
+]
+
+[tool.pylint.design]
+# У декларативных моделей SQLAlchemy могут быть только поля.
+exclude-too-few-public-methods = [".*DeclarativeBase$"]
+
+[tool.pylint.imports]
+known-first-party = ["conftest"]

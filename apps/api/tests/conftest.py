@@ -21,8 +21,13 @@ def api_timestamp(value):
     return timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp
 
 
-@pytest.fixture
-def engine():
+def login_as(client, account):
+    credentials = {"username": account["username"], "password": TEST_PASSWORD}
+    assert client.post("/api/auth/login", json=credentials).status_code == 200
+
+
+@pytest.fixture(name="engine")
+def engine_fixture():
     test_engine = create_engine(
         "sqlite+pysqlite://",
         connect_args={"check_same_thread": False},
@@ -37,14 +42,14 @@ def engine():
     test_engine.dispose()
 
 
-@pytest.fixture
-def sessions(engine):
+@pytest.fixture(name="sessions")
+def sessions_fixture(engine):
     Base.metadata.create_all(engine)
     return sessionmaker(engine, expire_on_commit=False)
 
 
-@pytest.fixture
-def browser(sessions, monkeypatch):
+@pytest.fixture(name="browser")
+def browser_fixture(sessions, monkeypatch):
     def override_db():
         with sessions() as session:
             yield session
@@ -57,41 +62,50 @@ def browser(sessions, monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_db, override_db)
 
     with ExitStack() as stack:
+
         def create_browser(base_url=TEST_ORIGIN):
             return stack.enter_context(TestClient(app, base_url=base_url))
 
         yield create_browser
 
 
-@pytest.fixture
-def client(browser):
+@pytest.fixture(name="client")
+def client_fixture(browser):
     return browser()
 
 
-@pytest.fixture
-def new_user(browser):
+@pytest.fixture(name="new_user")
+def new_user_fixture(browser):
     def register(username):
         viewer = browser()
-        response = viewer.post("/api/auth/register", json={
-            "username": username, "password": TEST_PASSWORD,
-        })
+        response = viewer.post(
+            "/api/auth/register",
+            json={
+                "username": username,
+                "password": TEST_PASSWORD,
+            },
+        )
         assert response.status_code == 201, response.text
         return viewer, response.json()
 
     return register
 
 
-@pytest.fixture
-def owner(new_user):
+@pytest.fixture(name="owner")
+def owner_fixture(new_user):
     return new_user("owner")
 
 
 @pytest.fixture
 def board(owner):
     client, _account = owner
-    result = client.post("/api/boards", json={
-        "title": "План проекта", "description": "План работ команды.",
-    })
+    result = client.post(
+        "/api/boards",
+        json={
+            "title": "План проекта",
+            "description": "План работ команды.",
+        },
+    )
     assert result.status_code == 201, result.text
     url = "/api/boards/" + result.json()["id"]
     response = client.get(url)
@@ -103,7 +117,8 @@ def board(owner):
 def make_card():
     def create(client, board_url, column_id, title="Первая задача", **fields):
         response = client.post(
-            f"{board_url}/columns/{column_id}/cards", json={"title": title, **fields},
+            f"{board_url}/columns/{column_id}/cards",
+            json={"title": title, **fields},
         )
         assert response.status_code == 204, response.text
         detail = client.get(board_url).json()

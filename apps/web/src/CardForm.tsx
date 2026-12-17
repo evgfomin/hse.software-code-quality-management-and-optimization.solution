@@ -8,23 +8,44 @@ function formatSize(bytes: number) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(bytes / 1024) + ' КБ';
 }
 
-export function CardForm({ board, card, columnId, onClose }: {
-  board: BoardDetail; card?: Card; columnId: string; onClose: () => void;
+export function CardForm({
+  board,
+  card,
+  columnId,
+  onClose,
+}: {
+  board: BoardDetail;
+  card?: Card;
+  columnId: string;
+  onClose: () => void;
 }) {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: boardKey(board.id) });
   const save = useMutation({
-    mutationFn: (body: { title: string; description: string; assignee_id: string | null; column_id: string }) => {
+    mutationFn: (body: {
+      title: string;
+      description: string;
+      assignee_id: string | null;
+      column_id: string;
+    }) => {
       if (card) return api<void>(cardPath(board.id, card.id), 'PUT', body);
       return api<void>(boardPath(board.id) + '/columns/' + body.column_id + '/cards', 'POST', {
-        title: body.title, description: body.description, assignee_id: body.assignee_id,
+        title: body.title,
+        description: body.description,
+        assignee_id: body.assignee_id,
       });
     },
-    onSuccess: () => { void refresh(); onClose(); },
+    onSuccess: () => {
+      void refresh();
+      onClose();
+    },
   });
   const removeCard = useMutation({
     mutationFn: (id: string) => api<void>(cardPath(board.id, id), 'DELETE'),
-    onSuccess: () => { void refresh(); onClose(); },
+    onSuccess: () => {
+      void refresh();
+      onClose();
+    },
   });
   const upload = useMutation({
     mutationFn: ({ file, cardId }: { file: File; cardId: string }) => {
@@ -36,9 +57,8 @@ export function CardForm({ board, card, columnId, onClose }: {
     onSuccess: refresh,
   });
   const removeFile = useMutation({
-    mutationFn: ({ cardId, id }: { cardId: string; id: string }) => (
-      api<void>(cardPath(board.id, cardId) + '/attachments/' + id, 'DELETE')
-    ),
+    mutationFn: ({ cardId, id }: { cardId: string; id: string }) =>
+      api<void>(cardPath(board.id, cardId) + '/attachments/' + id, 'DELETE'),
     onSuccess: refresh,
   });
   const busy = save.isPending || removeCard.isPending || upload.isPending || removeFile.isPending;
@@ -58,23 +78,39 @@ export function CardForm({ board, card, columnId, onClose }: {
   return (
     <Modal title={card ? 'Карточка задачи' : 'Новая карточка'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label>Название<input name="title" required maxLength={160} defaultValue={card?.title} /></label>
+        <label>
+          Название
+          <input name="title" required maxLength={160} defaultValue={card?.title} />
+        </label>
         <label>
           Описание
-          <textarea name="description" rows={4} maxLength={10000} defaultValue={card?.description} />
+          <textarea
+            name="description"
+            rows={4}
+            maxLength={10000}
+            defaultValue={card?.description}
+          />
         </label>
         <div className="form-columns">
           <label>
             Статус
             <select name="column_id" defaultValue={card?.column_id ?? columnId}>
-              {board.columns.map((column) => <option key={column.id} value={column.id}>{column.title}</option>)}
+              {board.columns.map((column) => (
+                <option key={column.id} value={column.id}>
+                  {column.title}
+                </option>
+              ))}
             </select>
           </label>
           <label>
             Исполнитель
             <select name="assignee_id" defaultValue={card?.assignee_id ?? ''}>
               <option value="">Не назначен</option>
-              {board.members.map((member) => <option key={member.id} value={member.id}>{member.username}</option>)}
+              {board.members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.username}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -93,7 +129,9 @@ export function CardForm({ board, card, columnId, onClose }: {
                         <span className="field-note">{formatSize(file.size)}</span>
                       </div>
                       <button
-                        type="button" className="icon-button" disabled={busy}
+                        type="button"
+                        className="icon-button"
+                        disabled={busy}
                         aria-label={'Удалить файл ' + file.filename}
                         onClick={() => removeFile.mutate({ cardId: card.id, id: file.id })}
                       >
@@ -102,11 +140,15 @@ export function CardForm({ board, card, columnId, onClose }: {
                     </li>
                   ))}
                 </ul>
-              ) : <p className="muted">Файлов пока нет.</p>}
+              ) : (
+                <p className="muted">Файлов пока нет.</p>
+              )}
               <label>
                 <span>{upload.isPending ? 'Загрузка файла…' : 'Прикрепить файл'}</span>
                 <input
-                  type="file" disabled={busy} onChange={(event) => {
+                  type="file"
+                  disabled={busy}
+                  onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
                     if (file) upload.mutate({ file, cardId: card.id });
                     event.currentTarget.value = '';
@@ -117,9 +159,18 @@ export function CardForm({ board, card, columnId, onClose }: {
               <Notice error={upload.error ?? removeFile.error} />
             </section>
             <dl className="metadata">
-              <div><dt>Автор</dt><dd>{author ?? '—'}</dd></div>
-              <div><dt>Создана</dt><dd>{formatDate(card.created_at)}</dd></div>
-              <div><dt>Обновлена</dt><dd>{formatDate(card.updated_at)}</dd></div>
+              <div>
+                <dt>Автор</dt>
+                <dd>{author ?? '—'}</dd>
+              </div>
+              <div>
+                <dt>Создана</dt>
+                <dd>{formatDate(card.created_at)}</dd>
+              </div>
+              <div>
+                <dt>Обновлена</dt>
+                <dd>{formatDate(card.updated_at)}</dd>
+              </div>
             </dl>
           </>
         )}
@@ -127,13 +178,19 @@ export function CardForm({ board, card, columnId, onClose }: {
         <footer className="form-actions">
           {card && (
             <button
-              type="button" className="button danger push-left" disabled={busy}
-              onClick={() => { if (window.confirm('Удалить карточку и её вложения?')) removeCard.mutate(card.id); }}
+              type="button"
+              className="button danger push-left"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('Удалить карточку и её вложения?')) removeCard.mutate(card.id);
+              }}
             >
               Удалить карточку
             </button>
           )}
-          <button type="button" className="button secondary" onClick={onClose}>Отмена</button>
+          <button type="button" className="button secondary" onClick={onClose}>
+            Отмена
+          </button>
           <button type="submit" className="button primary" disabled={busy}>
             {card ? 'Сохранить' : 'Создать карточку'}
           </button>

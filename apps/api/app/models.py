@@ -74,9 +74,7 @@ class BoardMember(Base):
     board_id: Mapped[UUID] = mapped_column(
         ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True
     )
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("users.id"), primary_key=True, index=True
-    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
 
 
 class BoardColumn(Base):
@@ -96,7 +94,8 @@ class Card(Base):
     __tablename__ = "cards"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["board_id", "column_id"], ["board_columns.board_id", "board_columns.id"],
+            ["board_id", "column_id"],
+            ["board_columns.board_id", "board_columns.id"],
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(
@@ -132,10 +131,15 @@ class Attachment(Base):
 class Invitation(Base):
     __tablename__ = "invitations"
     __table_args__ = (
-        CheckConstraint("status IN ('pending', 'accepted', 'declined')", name="ck_invitation_status"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'declined')", name="ck_invitation_status"
+        ),
         Index(
-            "uq_pending_invitation", "board_id", "invitee_id",
-            unique=True, postgresql_where=text("status = 'pending'"),
+            "uq_pending_invitation",
+            "board_id",
+            "invitee_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
             sqlite_where=text("status = 'pending'"),
         ),
         Index("ix_invitations_inbox", "invitee_id", "status"),

@@ -7,7 +7,9 @@ import { BoardView } from '../src/BoardView';
 import { board, boardId, boardUrl, card, member, now, owner } from './fixtures';
 import { json, mockApi, noContent, renderPage } from './support';
 
-const dnd = vi.hoisted(() => ({ finish: undefined as ((event: DragEndEvent) => void) | undefined }));
+const dnd = vi.hoisted(() => ({
+  finish: undefined as ((event: DragEndEvent) => void) | undefined,
+}));
 
 vi.mock('@dnd-kit/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/core')>();
@@ -35,7 +37,10 @@ function drop(target: { columnId: string; cardId?: string } | null) {
     collisions: null,
     delta: { x: 0, y: 0 },
     over: target && {
-      id: target.cardId ?? target.columnId, data: { current: target }, disabled: false, rect: bounds,
+      id: target.cardId ?? target.columnId,
+      data: { current: target },
+      disabled: false,
+      rect: bounds,
     },
   });
 }
@@ -51,13 +56,15 @@ describe('BoardView', () => {
       },
     });
     const { user } = renderPage(<BoardView boardId={boardId} userId={owner.id} />);
-    await user.click(await screen.findByRole('button', { name: 'Настройки доски', exact: true }));
+    await user.click(await screen.findByRole('button', { name: 'Настройки доски' }));
     const name = screen.getByLabelText('Название');
     expect(name).toHaveValue(board.title);
     await user.clear(name);
     await user.type(name, 'Обновлённое название');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByRole('heading', { name: 'Обновлённое название' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Обновлённое название' }),
+    ).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(boardUrl, expect.objectContaining({ method: 'PATCH' }));
   });
 
@@ -65,7 +72,7 @@ describe('BoardView', () => {
     mockApi({ ['GET ' + boardUrl]: json(board) });
     renderPage(<BoardView boardId={boardId} userId={member.id} />);
     expect(await screen.findByRole('heading', { name: board.title })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Настройки доски', exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Настройки доски' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Пригласить' })).toBeEnabled();
     const people = screen.getByRole('list', { name: 'Участники доски' });
     expect(within(people).getByText(member.username)).toBeInTheDocument();
@@ -84,25 +91,32 @@ describe('BoardView', () => {
   it('shows blocked invites and lets a member retry with another username', async () => {
     const fetch = mockApi({
       ['GET ' + boardUrl]: json(board),
-      ['POST ' + boardUrl + '/invitations']: ({ body }) => (
+      ['POST ' + boardUrl + '/invitations']: ({ body }) =>
         JSON.parse(String(body)).username === 'blocked'
-          ? Response.json({ detail: 'Этот пользователь не принимает приглашения.' }, { status: 403 })
-          : noContent()
-      ),
+          ? Response.json(
+              { detail: 'Этот пользователь не принимает приглашения.' },
+              { status: 403 },
+            )
+          : noContent(),
     });
     const { user } = renderPage(<BoardView boardId={boardId} userId={member.id} />);
     await user.click(await screen.findByRole('button', { name: 'Пригласить' }));
     const username = screen.getByLabelText('Имя пользователя');
     await user.type(username, 'blocked');
     await user.click(screen.getByRole('button', { name: 'Отправить' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Этот пользователь не принимает приглашения.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Этот пользователь не принимает приглашения.',
+    );
     await user.clear(username);
     await user.type(username, 'teammate');
     await user.click(screen.getByRole('button', { name: 'Отправить' }));
     expect(await screen.findByText('Приглашение отправлено.')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith(boardUrl + '/invitations', expect.objectContaining({
-      body: JSON.stringify({ username: 'teammate' }),
-    }));
+    expect(fetch).toHaveBeenCalledWith(
+      boardUrl + '/invitations',
+      expect.objectContaining({
+        body: JSON.stringify({ username: 'teammate' }),
+      }),
+    );
     await user.click(screen.getByRole('button', { name: 'Готово' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -129,8 +143,10 @@ describe('BoardView', () => {
     const { user } = renderPage(<BoardView boardId={boardId} userId={member.id} />);
     await user.click(await screen.findByRole('button', { name: /Добавить колонку/ }));
     await user.type(screen.getByLabelText('Название'), column.title);
-    await user.click(screen.getByRole('button', { name: 'Добавить', exact: true }));
-    await user.click(await screen.findByRole('button', { name: 'Настройки колонки «На проверке»' }));
+    await user.click(screen.getByRole('button', { name: 'Добавить' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Настройки колонки «На проверке»' }),
+    );
     await user.clear(screen.getByLabelText('Название'));
     await user.type(screen.getByLabelText('Название'), 'Ревью');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
@@ -138,13 +154,18 @@ describe('BoardView', () => {
     await user.click(screen.getByRole('button', { name: 'Удалить колонку' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Ревью' })).toBeNull());
     expect(fetch).toHaveBeenCalledWith(path, expect.objectContaining({ method: 'POST' }));
-    expect(fetch).toHaveBeenCalledWith(path + '/review', expect.objectContaining({ method: 'DELETE' }));
+    expect(fetch).toHaveBeenCalledWith(
+      path + '/review',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 
   it('disables deleting a column that contains a card', async () => {
     mockApi({ ['GET ' + boardUrl]: json(board) });
     const { user } = renderPage(<BoardView boardId={boardId} userId={member.id} />);
-    await user.click(await screen.findByRole('button', { name: 'Настройки колонки «К выполнению»' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Настройки колонки «К выполнению»' }),
+    );
     expect(screen.getByRole('button', { name: 'Удалить колонку' })).toBeDisabled();
     expect(screen.getByText('Удалить можно только пустую колонку.')).toBeInTheDocument();
   });
@@ -162,11 +183,17 @@ describe('CardForm', () => {
     await user.selectOptions(screen.getByLabelText('Исполнитель'), member.id);
     await user.click(screen.getByRole('button', { name: 'Создать карточку' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(fetch).toHaveBeenCalledWith(destination, expect.objectContaining({
-      method: 'POST', body: JSON.stringify({
-        title: 'Новая задача', description: 'Проверить компоненты', assignee_id: member.id,
+    expect(fetch).toHaveBeenCalledWith(
+      destination,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Новая задача',
+          description: 'Проверить компоненты',
+          assignee_id: member.id,
+        }),
       }),
-    }));
+    );
   });
 
   it('shows card metadata and saves edits with a new status', async () => {
@@ -179,16 +206,26 @@ describe('CardForm', () => {
     expect(within(dialog).getByText('Создана')).toBeInTheDocument();
     expect(within(dialog).getByText('Обновлена')).toBeInTheDocument();
     expect(within(dialog).getByText('15 Б')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'отчёт.txt' })).toHaveAttribute('href', cardUrl + '/attachments/file-1');
+    expect(screen.getByRole('link', { name: 'отчёт.txt' })).toHaveAttribute(
+      'href',
+      cardUrl + '/attachments/file-1',
+    );
     await user.selectOptions(screen.getByLabelText('Статус'), 'done-id');
     await user.selectOptions(screen.getByLabelText('Исполнитель'), '');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(fetch).toHaveBeenCalledWith(cardUrl, expect.objectContaining({
-      method: 'PUT', body: JSON.stringify({
-        title: card.title, description: card.description, assignee_id: null, column_id: 'done-id',
+    expect(fetch).toHaveBeenCalledWith(
+      cardUrl,
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          title: card.title,
+          description: card.description,
+          assignee_id: null,
+          column_id: 'done-id',
+        }),
       }),
-    }));
+    );
   });
 
   it('rejects oversized uploads and uploads and removes a normal attachment', async () => {
@@ -196,9 +233,14 @@ describe('CardForm', () => {
     let attachments = card.attachments;
     let receivedFile: FormDataEntryValue | null = null;
     const fetch = mockApi({
-      ['GET ' + boardUrl]: () => Response.json({
-        ...board, columns: [{ ...board.columns[0], cards: [{ ...card, attachments }] }, ...board.columns.slice(1)],
-      }),
+      ['GET ' + boardUrl]: () =>
+        Response.json({
+          ...board,
+          columns: [
+            { ...board.columns[0], cards: [{ ...card, attachments }] },
+            ...board.columns.slice(1),
+          ],
+        }),
       ['POST ' + cardUrl + '/attachments']: (request) => {
         receivedFile = (request.body as FormData).get('file');
         attachments = [...attachments, uploaded];
@@ -215,7 +257,9 @@ describe('CardForm', () => {
     const tooBig = new File([], 'big.txt');
     Object.defineProperty(tooBig, 'size', { value: 10 * 1024 * 1024 + 1 });
     await user.upload(fileInput, tooBig);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Максимальный размер файла — 10 МБ.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Максимальный размер файла — 10 МБ.',
+    );
     expect(fetch).not.toHaveBeenCalledWith(cardUrl + '/attachments', expect.anything());
     await user.upload(fileInput, new File(['план'], uploaded.filename));
     expect(await screen.findByRole('link', { name: uploaded.filename })).toBeInTheDocument();
@@ -243,31 +287,55 @@ describe('CardForm', () => {
 describe('card drop', () => {
   it('optimistically changes the status and rolls back a failed move', async () => {
     let resolve!: (response: Response) => void;
-    const request = new Promise<Response>((finish) => { resolve = finish; });
-    const fetch = mockApi({ ['GET ' + boardUrl]: json(board), ['PATCH ' + cardUrl + '/position']: () => request });
+    const request = new Promise<Response>((finish) => {
+      resolve = finish;
+    });
+    const fetch = mockApi({
+      ['GET ' + boardUrl]: json(board),
+      ['PATCH ' + cardUrl + '/position']: () => request,
+    });
     const { client } = renderPage(<BoardView boardId={boardId} userId={owner.id} />);
     await screen.findByRole('heading', { name: board.title });
     await act(async () => drop({ columnId: 'doing-id' }));
     await waitFor(() => {
-      expect(client.getQueryData<typeof board>(boardKey(boardId))?.columns[1].cards[0]?.column_id).toBe('doing-id');
+      expect(
+        client.getQueryData<typeof board>(boardKey(boardId))?.columns[1].cards[0]?.column_id,
+      ).toBe('doing-id');
     });
-    expect(fetch).toHaveBeenCalledWith(cardUrl + '/position', expect.objectContaining({
-      method: 'PATCH', body: JSON.stringify({ column_id: 'doing-id', before_card_id: null }),
-    }));
-    await act(async () => resolve(Response.json({ detail: 'Расположение изменилось.' }, { status: 409 })));
+    expect(fetch).toHaveBeenCalledWith(
+      cardUrl + '/position',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ column_id: 'doing-id', before_card_id: null }),
+      }),
+    );
+    await act(async () =>
+      resolve(Response.json({ detail: 'Расположение изменилось.' }, { status: 409 })),
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent('Расположение изменилось.');
-    expect(client.getQueryData<typeof board>(boardKey(boardId))?.columns[0].cards[0]?.id).toBe(card.id);
+    expect(client.getQueryData<typeof board>(boardKey(boardId))?.columns[0].cards[0]?.id).toBe(
+      card.id,
+    );
   });
 
   it('ignores a drop outside the board and persists order within a column', async () => {
     const second = { ...card, id: 'card-2', title: 'Ревью' };
     const third = { ...card, id: 'card-3', title: 'Подготовить отчёт' };
-    let detail = { ...board, columns: [{ ...board.columns[0], cards: [card, second, third] }, ...board.columns.slice(1)] };
+    let detail = {
+      ...board,
+      columns: [{ ...board.columns[0], cards: [card, second, third] }, ...board.columns.slice(1)],
+    };
     const endpoint = cardUrl + '/position';
     const fetch = mockApi({
       ['GET ' + boardUrl]: () => Response.json(detail),
       ['PATCH ' + endpoint]: () => {
-        detail = { ...board, columns: [{ ...board.columns[0], cards: [second, card, third] }, ...board.columns.slice(1)] };
+        detail = {
+          ...board,
+          columns: [
+            { ...board.columns[0], cards: [second, card, third] },
+            ...board.columns.slice(1),
+          ],
+        };
         return noContent();
       },
     });
@@ -276,8 +344,13 @@ describe('card drop', () => {
     await act(async () => drop(null));
     expect(fetch).not.toHaveBeenCalledWith(endpoint, expect.anything());
     await act(async () => drop({ columnId: card.column_id, cardId: second.id }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({
-      body: JSON.stringify({ column_id: card.column_id, before_card_id: third.id }),
-    })));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        endpoint,
+        expect.objectContaining({
+          body: JSON.stringify({ column_id: card.column_id, before_card_id: third.id }),
+        }),
+      ),
+    );
   });
 });

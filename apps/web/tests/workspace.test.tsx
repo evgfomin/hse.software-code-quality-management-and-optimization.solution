@@ -19,14 +19,19 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Вход в аккаунт' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Имя пользователя'), owner.username);
     await user.type(screen.getByLabelText('Пароль'), 'valid-password');
-    await user.click(screen.getByRole('button', { name: 'Войти', exact: true }));
-    expect(await screen.findByRole('heading', { name: 'Здесь появятся ваши доски' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Войти' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Здесь появятся ваши доски' }),
+    ).toBeInTheDocument();
     expect(client.getQueryData(['boards'])).toEqual([]);
     await user.click(screen.getByRole('link', { name: 'Настройки' }));
     expect(await screen.findByRole('heading', { name: 'Ключи доступа' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Выйти' }));
     expect(await screen.findByRole('heading', { name: 'Вход в аккаунт' })).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({ method: 'POST' }),
+    );
     expect(client.getQueryData(['account'])).toBeNull();
     expect(client.getQueryData(['boards'])).toBeUndefined();
   });
@@ -48,14 +53,29 @@ describe('App', () => {
 
 describe('Home', () => {
   it('distinguishes owned and shared boards', async () => {
-    mockApi({ 'GET /api/boards': json([
-      board, { ...board, id: 'shared-board', owner_id: member.id, title: 'Общая доска', description: '' },
-    ]) });
+    mockApi({
+      'GET /api/boards': json([
+        board,
+        {
+          ...board,
+          id: 'shared-board',
+          owner_id: member.id,
+          title: 'Общая доска',
+          description: '',
+        },
+      ]),
+    });
     renderPage(<Home userId={owner.id} />);
-    expect(await screen.findByRole('link', { name: new RegExp(board.title) })).toHaveAttribute('href', '#board/' + boardId);
+    expect(await screen.findByRole('link', { name: new RegExp(board.title) })).toHaveAttribute(
+      'href',
+      '#board/' + boardId,
+    );
     expect(screen.getByText('Владелец')).toBeInTheDocument();
     expect(screen.getByText('Участник')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Общая доска/ })).toHaveAttribute('href', '#board/shared-board');
+    expect(screen.getByRole('link', { name: /Общая доска/ })).toHaveAttribute(
+      'href',
+      '#board/shared-board',
+    );
   });
 
   it('creates a board and navigates to it', async () => {
@@ -65,11 +85,15 @@ describe('Home', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Название'), '  ' + board.title + '  ');
     await user.type(screen.getByLabelText('Описание'), board.description);
-    await user.click(screen.getByRole('button', { name: 'Создать доску', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Создать доску' }));
     await waitFor(() => expect(window.location.hash).toBe('#board/' + boardId));
-    expect(fetch).toHaveBeenCalledWith('/api/boards', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ title: board.title, description: board.description }),
-    }));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/boards',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ title: board.title, description: board.description }),
+      }),
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -100,13 +124,20 @@ describe('Inbox', () => {
     await user.click(screen.getByRole('link', { name: /^Приглашения/ }));
     await user.click(await screen.findByRole('button', { name: action }));
     expect(await screen.findByText(label)).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith('/api/invitations/invitation-id', expect.objectContaining({
-      method: 'PATCH', body: JSON.stringify({ status: decision }),
-    }));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/invitations/invitation-id',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ status: decision }),
+      }),
+    );
     expect(screen.queryByRole('button', { name: 'Принять' })).toBeNull();
     expect(screen.queryByLabelText('Новых: 1')).toBeNull();
     if (decision === 'accepted') {
-      expect(screen.getByRole('link', { name: board.title })).toHaveAttribute('href', '#board/' + boardId);
+      expect(screen.getByRole('link', { name: board.title })).toHaveAttribute(
+        'href',
+        '#board/' + boardId,
+      );
     } else {
       expect(screen.queryByRole('link', { name: board.title })).toBeNull();
     }
@@ -116,6 +147,8 @@ describe('Inbox', () => {
     window.history.replaceState(null, '', '/#invitations');
     mockApi({ 'GET /api/account': json(owner), 'GET /api/invitations': json([]) });
     renderPage(<App />);
-    expect(await screen.findByRole('heading', { name: 'Приглашений пока нет' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Приглашений пока нет' }),
+    ).toBeInTheDocument();
   });
 });

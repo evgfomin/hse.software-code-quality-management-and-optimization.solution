@@ -12,7 +12,11 @@ def test_board_is_private_and_gets_ordered_default_columns(owner, board, new_use
     url, detail = board
     assert detail["owner_id"] == account["id"]
     assert detail["members"] == [{"id": account["id"], "username": account["username"]}]
-    assert [column["title"] for column in detail["columns"]] == ["К выполнению", "В работе", "Готово"]
+    assert [column["title"] for column in detail["columns"]] == [
+        "К выполнению",
+        "В работе",
+        "Готово",
+    ]
     assert all(column["cards"] == [] for column in detail["columns"])
     assert [row["id"] for row in viewer.get("/api/boards").json()] == [detail["id"]]
     outsider, _account = new_user("outsider")
@@ -34,7 +38,9 @@ def test_owner_can_update_title_and_description(owner, board):
     assert [c["id"] for c in result["columns"]] == [c["id"] for c in detail["columns"]]
 
 
-@pytest.mark.parametrize("body", [{"title": "  "}, {"title": "x" * 101}, {"title": "Доска", "description": "d" * 501}])
+@pytest.mark.parametrize(
+    "body", [{"title": "  "}, {"title": "x" * 101}, {"title": "Доска", "description": "d" * 501}]
+)
 def test_board_fields_are_validated(owner, body):
     client, _account = owner
     assert client.post("/api/boards", json=body).status_code == 422
@@ -59,39 +65,76 @@ def test_columns_can_be_created_renamed_and_deleted_when_empty(owner, board, mak
     assert client.get(url).json()["columns"] == detail["columns"]
 
 
-def test_card_creation_update_assignment_and_metadata(owner, board, new_user, make_card, monkeypatch):
+def check_card_creation(owner, board, non_member, make_card):
     client, author = owner
-    _outsider, non_member = new_user("outsider")
     url, detail = board
-    todo, doing, _done = detail["columns"]
+    todo = detail["columns"][0]
     card_endpoint = f"{url}/columns/{todo['id']}/cards"
-    rejected = client.post(card_endpoint, json={"title": "Недоступно", "assignee_id": non_member["id"]})
+    rejected = client.post(
+        card_endpoint, json={"title": "Недоступно", "assignee_id": non_member["id"]}
+    )
     assert rejected.status_code == 422
     assert client.post(card_endpoint, json={"title": ""}).status_code == 422
     assert client.get(url).json()["columns"][0]["cards"] == []
 
-    card = make_card(client, url, todo["id"], description="Первоначальное описание", assignee_id=author["id"])
+    card = make_card(
+        client, url, todo["id"], description="Первоначальное описание", assignee_id=author["id"]
+    )
     assert card["author_id"] == author["id"]
     assert card["assignee_id"] == author["id"]
     assert card["attachments"] == []
     assert card["created_at"] and card["updated_at"]
     assert card["column_id"] == todo["id"]
     assert card["description"] == "Первоначальное описание"
+    return card
 
+
+def test_card_creation_update_assignment_and_metadata(
+    owner, board, new_user, make_card, monkeypatch
+):
+    client, _ = owner
+    _, non_member = new_user("outsider")
+    url, detail = board
+    doing = detail["columns"][1]
+    card = check_card_creation(owner, board, non_member, make_card)
     card_url = f"{url}/cards/{card['id']}"
-    assert client.put(card_url, json={
-        "title": "Сохранится только при успехе", "column_id": str(uuid4()),
-    }).status_code == 404
+    assert (
+        client.put(
+            card_url,
+            json={
+                "title": "Сохранится только при успехе",
+                "column_id": str(uuid4()),
+            },
+        ).status_code
+        == 404
+    )
     assert client.get(url).json()["columns"][0]["cards"][0]["title"] == card["title"]
-    assert client.put(card_url, json={
-        "title": "Чужой исполнитель", "column_id": doing["id"], "assignee_id": non_member["id"],
-    }).status_code == 422
+    assert (
+        client.put(
+            card_url,
+            json={
+                "title": "Чужой исполнитель",
+                "column_id": doing["id"],
+                "assignee_id": non_member["id"],
+            },
+        ).status_code
+        == 422
+    )
 
     future = utcnow() + timedelta(days=1)
     monkeypatch.setattr(boards, "utcnow", lambda: future)
-    assert client.put(card_url, json={
-        "title": "Исправленная задача", "description": "Уточнение", "column_id": doing["id"], "assignee_id": None,
-    }).status_code == 204
+    assert (
+        client.put(
+            card_url,
+            json={
+                "title": "Исправленная задача",
+                "description": "Уточнение",
+                "column_id": doing["id"],
+                "assignee_id": None,
+            },
+        ).status_code
+        == 204
+    )
     columns = client.get(url).json()["columns"]
     assert columns[0]["cards"] == []
     updated = columns[1]["cards"][0]
@@ -105,7 +148,7 @@ def test_card_creation_update_assignment_and_metadata(owner, board, new_user, ma
 
 
 def test_move_card_reorders_and_moves_between_columns(owner, board, make_card):
-    client, _account = owner
+    client, _ = owner
     url, detail = board
     todo, doing, _done = detail["columns"]
     first = make_card(client, url, todo["id"], "Первая")
@@ -114,19 +157,44 @@ def test_move_card_reorders_and_moves_between_columns(owner, board, make_card):
     first_url = f"{url}/cards/{first['id']}/position"
     second_url = f"{url}/cards/{second['id']}/position"
 
-    assert client.patch(second_url, json={"column_id": todo["id"], "before_card_id": first["id"]}).status_code == 204
-    assert client.patch(first_url, json={"column_id": todo["id"], "before_card_id": first["id"]}).status_code == 204
-    assert [card["id"] for card in client.get(url).json()["columns"][0]["cards"]] == [second["id"], first["id"]]
+    assert (
+        client.patch(
+            second_url, json={"column_id": todo["id"], "before_card_id": first["id"]}
+        ).status_code
+        == 204
+    )
+    assert (
+        client.patch(
+            first_url, json={"column_id": todo["id"], "before_card_id": first["id"]}
+        ).status_code
+        == 204
+    )
+    assert [card["id"] for card in client.get(url).json()["columns"][0]["cards"]] == [
+        second["id"],
+        first["id"],
+    ]
 
-    assert client.patch(first_url, json={"column_id": doing["id"], "before_card_id": second["id"]}).status_code == 409
-    assert client.patch(first_url, json={"column_id": doing["id"], "before_card_id": third["id"]}).status_code == 204
+    assert (
+        client.patch(
+            first_url, json={"column_id": doing["id"], "before_card_id": second["id"]}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.patch(
+            first_url, json={"column_id": doing["id"], "before_card_id": third["id"]}
+        ).status_code
+        == 204
+    )
     assert client.patch(second_url, json={"column_id": doing["id"]}).status_code == 204
     columns = client.get(url).json()["columns"]
     assert columns[0]["cards"] == []
     assert [card["id"] for card in columns[1]["cards"]] == [first["id"], third["id"], second["id"]]
 
 
-def test_board_identifiers_cannot_reference_another_boards_cards_or_columns(owner, board, make_card):
+def test_board_identifiers_cannot_reference_another_boards_cards_or_columns(
+    owner, board, make_card
+):
     client, _account = owner
     url, detail = board
     source_column = detail["columns"][0]["id"]
@@ -134,8 +202,21 @@ def test_board_identifiers_cannot_reference_another_boards_cards_or_columns(owne
     created = client.post("/api/boards", json={"title": "Вторая доска"})
     other_url = f"/api/boards/{created.json()['id']}"
     other_column = client.get(other_url).json()["columns"][0]["id"]
-    assert client.post(f"{url}/columns/{other_column}/cards", json={"title": "Чужая задача"}).status_code == 404
-    assert client.patch(f"{url}/columns/{other_column}", json={"title": "Чужая колонка"}).status_code == 404
+    assert (
+        client.post(
+            f"{url}/columns/{other_column}/cards", json={"title": "Чужая задача"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.patch(f"{url}/columns/{other_column}", json={"title": "Чужая колонка"}).status_code
+        == 404
+    )
     assert client.delete(f"{other_url}/cards/{card['id']}").status_code == 404
-    assert client.patch(f"{url}/cards/{card['id']}/position", json={"column_id": other_column}).status_code == 404
+    assert (
+        client.patch(
+            f"{url}/cards/{card['id']}/position", json={"column_id": other_column}
+        ).status_code
+        == 404
+    )
     assert client.get(url).json()["columns"][0]["cards"][0]["id"] == card["id"]
