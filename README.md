@@ -28,10 +28,47 @@ docker compose up --build
 | `apps/web/` | React, TypeScript, TanStack Query, React Compiler и Vite |
 | `apps/api/` | FastAPI, SQLAlchemy, Alembic и WebAuthn |
 | `compose.yaml` | Сборка приложения и запуск с PostgreSQL |
+| `compose.dev.yaml` | Настройки контейнеров для разработки и проверок |
 
 После запуска [документация API](http://localhost:8080/api/docs) доступна через тот же адрес, что и приложение.
 
-## Тесты
+## Разработка и проверки
+
+Для работы из корня проекта нужны Git, Make и Docker с Compose. При первом запуске соберите образы и подключите хук для этого репозитория.
+
+```sh
+make build
+make hooks
+make verify
+```
+
+После изменения зависимостей или Dockerfile повторите `make build`. Команда `make dev` запускает отдельное окружение с PostgreSQL, FastAPI и Vite. При редактировании исходников приложение обновляется автоматически. Адрес и порт те же, что при обычном запуске. Для остановки используйте `make down`.
+
+| Команда | Что делает |
+| --- | --- |
+| `make format` | Форматирует Python с помощью Black, TypeScript и TSX с помощью Prettier |
+| `make format-check` | Проверяет форматирование без изменения файлов |
+| `make lint` | Запускает Pylint и ESLint |
+| `make typecheck` | Проверяет типы TypeScript в приложении и тестах |
+| `make test` | Запускает pytest и Vitest |
+| `make coverage` | Запускает тесты с отчётами о покрытии |
+| `make verify` | Проверяет форматирование, код, типы и покрытие |
+
+Перед коммитом [хук](.githooks/pre-commit) проверяет подготовленные к коммиту версии файлов. Для изменений в `apps/api` запускаются Black и Pylint, для `apps/web` — Prettier, ESLint и TypeScript. Ошибка останавливает коммит. Изменения только в документации не запускают проверки.
+
+### GitHub Actions
+
+[CI](.github/workflows/ci.yml) запускается при каждом push и для Pull Request в `main`. Для слияния в `main` нужен Pull Request с успешной проверкой **Quality Gate**.
+
+Команда `make coverage-unit` отдельно запускает [модульные тесты](apps/api/tests/unit) без HTTP и базы данных. Они проверяют правила досок, карточек, вложений и приглашений. Если суммарное покрытие строк и переходов в `app/boards.py` и `app/invitations.py` ниже 60%, проверка завершается с ошибкой.
+
+На странице [запуска CI](https://github.com/evgfomin/hse.software-code-quality-management-and-optimization.solution/actions/workflows/ci.yml) доступен архив `quality-reports` с журналом `verify.log` и отчётами. При локальном запуске отчёты сохраняются по тем же путям.
+
+- `apps/api/coverage-unit.xml` — модульные тесты ключевых правил.
+- `apps/api/coverage.xml` — все тесты API.
+- `apps/web/coverage/index.html` — тесты интерфейса.
+
+## Тесты без Docker
 
 Тесты API используют отдельную SQLite-базу в памяти. Тесты React работают в jsdom и подменяют HTTP-запросы. Для программной проверки WebAuthn используется сгенерированный ключ. Docker, PostgreSQL и физический ключ для этих тестов не требуются.
 
@@ -45,17 +82,19 @@ python -m pip install -r requirements-test.txt
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-Для тестов интерфейса используйте Node.js 22. Из корня проекта выполните следующие команды.
+Для тестов интерфейса используйте Node.js 22.13 или более новую версию ветки 22. Из корня проекта выполните следующие команды.
 
 ```sh
 cd apps/web
-npm install
+npm ci
 npm run test:coverage
 ```
 
 Команда `npm test` запускает тесты интерфейса без отчёта. HTML-отчёт о покрытии сохраняется в `apps/web/coverage/index.html`.
 
 ## Качество кода
+
+В ревью и анализе номера строк относятся к [исходному MVP](https://github.com/evgfomin/hse.software-code-quality-management-and-optimization.solution/tree/mvp) до автоматического форматирования.
 
 - [Ревью MVP](REVIEW.md)
 - [Бэклог технического долга](TODO.md)
