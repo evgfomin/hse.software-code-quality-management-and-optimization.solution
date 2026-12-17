@@ -6,6 +6,7 @@ __pycache__/
 .pytest_cache/
 .coverage
 apps/api/coverage*.xml
+apps/api/mutants/
 coverage/
 *.py[cod]
 .DS_Store

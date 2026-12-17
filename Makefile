@@ -5,7 +5,7 @@ PYTHON_PATHS = app tests migrations
 
 .PHONY: dev down build hooks format format-check format-check-api format-check-web \
         lint lint-api lint-web typecheck check-api check-web test coverage \
-        coverage-unit coverage-api coverage-web verify
+        coverage-unit coverage-api coverage-web mutation-api verify
 
 dev:
 	$(COMPOSE) up --build --renew-anon-volumes
@@ -60,5 +60,8 @@ coverage-web:
 	$(WEB) npm run test:coverage
 
 coverage: coverage-unit coverage-api coverage-web
+
+mutation-api:
+	$(API) python tests/run_mutation.py
 
 verify: format-check lint typecheck coverage
