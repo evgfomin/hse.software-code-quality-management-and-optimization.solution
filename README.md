@@ -52,6 +52,7 @@ make verify
 | `make typecheck` | Проверяет типы TypeScript в приложении и тестах |
 | `make test` | Запускает pytest и Vitest |
 | `make coverage` | Запускает тесты с отчётами о покрытии |
+| `make mutation-api` | Проверяет с помощью mutmut, какие изменения в досках и приглашениях обнаруживают тесты API |
 | `make verify` | Проверяет форматирование, код, типы и покрытие |
 
 Перед коммитом [хук](.githooks/pre-commit) проверяет подготовленные к коммиту версии файлов. Для изменений в `apps/api` запускаются Black и Pylint, для `apps/web` — Prettier, ESLint и TypeScript. Ошибка останавливает коммит. Изменения только в документации не запускают проверки.
@@ -67,6 +68,19 @@ make verify
 - `apps/api/coverage-unit.xml` — модульные тесты ключевых правил.
 - `apps/api/coverage.xml` — все тесты API.
 - `apps/web/coverage/index.html` — тесты интерфейса.
+
+### Мутационное тестирование
+
+После `make build` запустите `make mutation-api` из корня проекта. Проверка выполняется отдельно от `make verify` и Quality Gate. Для каждой мутации в `app/boards.py` и `app/invitations.py` mutmut запускает связанные с ней тесты API.
+
+По умолчанию mutmut 3.10 пропускает функции с декораторами. [Скрипт запуска](apps/api/tests/run_mutation.py) создаёт временную копию API и в ней применяет декораторы FastAPI после определения функций. Так в проверку попадают и обработчики запросов. Исходники приложения остаются без изменений.
+
+Итоговые счётчики находятся в `apps/api/mutants/mutmut-cicd-stats.json`. Значение `killed` показывает, сколько изменений обнаружили тесты, `survived` — сколько прошло незамеченными. Чтобы разобрать выжившую мутацию, возьмите её имя из вывода первой команды и подставьте во вторую.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps -T api mutmut results
+docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps -T api mutmut show app.boards.x_member_board__mutmut_1
+```
 
 ## Тесты без Docker
 
