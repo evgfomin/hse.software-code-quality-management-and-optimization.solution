@@ -26,39 +26,80 @@ function passkeyError(error: unknown) {
   return new Error('Браузер не смог использовать ключ доступа.');
 }
 
-export function SignIn({ onSuccess }: { onSuccess: (account: Account) => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const passwords = useMutation({
-    mutationFn: (body: { username: string; password: string }) =>
-      api<Account>('/auth/' + mode, 'POST', body),
-    onSuccess,
+async function signInWithPasskey() {
+  const { challenge_id, options } = await api<AuthenticationOptions>(
+    '/auth/passkeys/options',
+    'POST',
+  );
+  const credential = await startAuthentication({ optionsJSON: options }).catch((error: unknown) => {
+    throw passkeyError(error);
   });
-  const passkey = useMutation({
-    mutationFn: async () => {
-      const { challenge_id, options } = await api<AuthenticationOptions>(
-        '/auth/passkeys/options',
-        'POST',
-      );
-      const credential = await startAuthentication({ optionsJSON: options }).catch(
-        (error: unknown) => {
-          throw passkeyError(error);
-        },
-      );
-      return api<Account>('/auth/passkeys', 'POST', { challenge_id, credential });
-    },
-    onSuccess,
-  });
-  const busy = passwords.isPending || passkey.isPending;
+  return api<Account>('/auth/passkeys', 'POST', { challenge_id, credential });
+}
 
+type Credentials = { username: string; password: string };
+
+function PasswordForm({
+  registering,
+  disabled,
+  submitting,
+  onSubmit,
+}: {
+  registering: boolean;
+  disabled: boolean;
+  submitting: boolean;
+  onSubmit: (body: Credentials) => void;
+}) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    passkey.reset();
     const form = new FormData(event.currentTarget);
-    passwords.mutate({
+    onSubmit({
       username: String(form.get('username')).trim(),
       password: String(form.get('password')),
     });
   }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <label>
+        Имя пользователя
+        <input
+          name="username"
+          required
+          minLength={3}
+          maxLength={32}
+          autoComplete="username"
+          pattern={'[\\p{L}\\p{N}_.\\-]{3,32}'}
+          title="От 3 до 32 букв, цифр, точек, дефисов или подчёркиваний."
+        />
+      </label>
+      <label>
+        Пароль
+        <input
+          type="password"
+          name="password"
+          required
+          minLength={8}
+          maxLength={128}
+          autoComplete={registering ? 'new-password' : 'current-password'}
+        />
+        {registering && <span className="field-note">Минимум 8 символов</span>}
+      </label>
+      <button type="submit" className="button primary" disabled={disabled}>
+        {submitting ? 'Подождите…' : registering ? 'Зарегистрироваться' : 'Войти'}
+      </button>
+    </form>
+  );
+}
+
+export function SignIn({ onSuccess }: { onSuccess: (account: Account) => void }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const passwords = useMutation({
+    mutationFn: (body: Credentials) => api<Account>('/auth/' + mode, 'POST', body),
+    onSuccess,
+  });
+  const passkey = useMutation({ mutationFn: signInWithPasskey, onSuccess });
+  const busy = passwords.isPending || passkey.isPending;
 
   return (
     <main className="auth-page">
@@ -92,39 +133,16 @@ export function SignIn({ onSuccess }: { onSuccess: (account: Account) => void })
             ))}
           </div>
           <h2>{mode === 'login' ? 'Вход в аккаунт' : 'Создание аккаунта'}</h2>
-          <form className="form" onSubmit={submit} key={mode}>
-            <label>
-              Имя пользователя
-              <input
-                name="username"
-                required
-                minLength={3}
-                maxLength={32}
-                autoComplete="username"
-                pattern={'[\\p{L}\\p{N}_.\\-]{3,32}'}
-                title="От 3 до 32 букв, цифр, точек, дефисов или подчёркиваний."
-              />
-            </label>
-            <label>
-              Пароль
-              <input
-                type="password"
-                name="password"
-                required
-                minLength={8}
-                maxLength={128}
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              />
-              {mode === 'register' && <span className="field-note">Минимум 8 символов</span>}
-            </label>
-            <button type="submit" className="button primary" disabled={busy}>
-              {passwords.isPending
-                ? 'Подождите…'
-                : mode === 'login'
-                  ? 'Войти'
-                  : 'Зарегистрироваться'}
-            </button>
-          </form>
+          <PasswordForm
+            key={mode}
+            registering={mode === 'register'}
+            disabled={busy}
+            submitting={passwords.isPending}
+            onSubmit={(body) => {
+              passkey.reset();
+              passwords.mutate(body);
+            }}
+          />
           {mode === 'login' && browserSupportsWebAuthn() && window.isSecureContext && (
             <button
               type="button"
