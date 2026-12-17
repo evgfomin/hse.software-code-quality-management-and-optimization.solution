@@ -3,6 +3,10 @@ API = $(COMPOSE) run --rm --no-deps -T api
 WEB = $(COMPOSE) run --rm --no-deps -T web
 PYTHON_PATHS = app tests migrations
 
+.PHONY: dev down build hooks format format-check format-check-api format-check-web \
+        lint lint-api lint-web typecheck check-api check-web test coverage \
+        coverage-unit coverage-api coverage-web verify
+
 dev:
 	$(COMPOSE) up --build --renew-anon-volumes
 
@@ -11,6 +15,9 @@ down:
 
 build:
 	$(COMPOSE) build api web
+
+hooks:
+	git config --local core.hooksPath .githooks
 
 format:
 	$(API) black $(PYTHON_PATHS)
@@ -53,3 +60,5 @@ coverage-web:
 	$(WEB) npm run test:coverage
 
 coverage: coverage-unit coverage-api coverage-web
+
+verify: format-check lint typecheck coverage

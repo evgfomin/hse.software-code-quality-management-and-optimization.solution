@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build development images
+        run: make build
+      - name: Check formatting, lint, types and test coverage
+        shell: bash
+        run: make -k verify 2>&1 | tee verify.log
+      - name: Upload check log and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-reports
+          path: |
+            verify.log
+            apps/api/coverage-unit.xml
+            apps/api/coverage.xml
+            apps/web/coverage/
+          if-no-files-found: error

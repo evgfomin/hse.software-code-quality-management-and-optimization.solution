@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+set --
+if ! git diff --cached --quiet -- apps/api; then
+    set -- "$@" check-api
+fi
+if ! git diff --cached --quiet -- apps/web; then
+    set -- "$@" check-web
+fi
+[ "$#" -gt 0 ] || exit 0
+
+# Проверяем содержимое индекса, в том числе при частичном добавлении файла.
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+make -C "$snapshot" "$@"
