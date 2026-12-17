@@ -18,9 +18,7 @@ function getLocation() {
 function Workspace({ account }: { account: Account }) {
   const client = useQueryClient();
   const hash = useSyncExternalStore(subscribeToLocation, getLocation);
-  const boardId = /^#board\/([a-f0-9-]{36})$/i.exec(hash)?.[1];
-  const page =
-    hash === '#invitations' ? 'invitations' : hash === '#settings' ? 'settings' : 'boards';
+  const page = hash === '#invitations' || hash === '#settings' ? hash : '#boards';
   const invitations = useQuery({
     queryKey: invitationsKey,
     queryFn: () => api<Invitation[]>('/invitations'),
@@ -37,6 +35,23 @@ function Workspace({ account }: { account: Account }) {
       window.location.hash = '#boards';
     },
   });
+
+  function renderPage() {
+    if (page === '#settings') return <Settings account={account} />;
+    if (page === '#invitations') {
+      return (
+        <Inbox
+          invitations={invitations.data ?? []}
+          loading={invitations.isPending}
+          error={invitations.error}
+        />
+      );
+    }
+
+    const boardId = /^#board\/([a-f0-9-]{36})$/i.exec(hash)?.[1];
+    if (boardId) return <BoardView key={boardId} boardId={boardId} userId={account.id} />;
+    return <Home userId={account.id} />;
+  }
 
   return (
     <div className="workspace">
@@ -55,13 +70,13 @@ function Workspace({ account }: { account: Account }) {
           <Brand />
         </a>
         <nav className="nav" aria-label="Основная навигация">
-          <a href="#boards" aria-current={page === 'boards' ? 'page' : undefined}>
+          <a href="#boards" aria-current={page === '#boards' ? 'page' : undefined}>
             <span className="nav-symbol" aria-hidden="true">
               ▥
             </span>
             <span>Мои доски</span>
           </a>
-          <a href="#invitations" aria-current={page === 'invitations' ? 'page' : undefined}>
+          <a href="#invitations" aria-current={page === '#invitations' ? 'page' : undefined}>
             <span className="nav-symbol" aria-hidden="true">
               ✉
             </span>
@@ -72,7 +87,7 @@ function Workspace({ account }: { account: Account }) {
               </span>
             )}
           </a>
-          <a href="#settings" aria-current={page === 'settings' ? 'page' : undefined}>
+          <a href="#settings" aria-current={page === '#settings' ? 'page' : undefined}>
             <span className="nav-symbol" aria-hidden="true">
               ⚙
             </span>
@@ -96,16 +111,7 @@ function Workspace({ account }: { account: Account }) {
         </footer>
       </aside>
       <main className="main-content" id="workspace-main" tabIndex={-1}>
-        {boardId && <BoardView key={boardId} boardId={boardId} userId={account.id} />}
-        {!boardId && page === 'boards' && <Home userId={account.id} />}
-        {page === 'invitations' && (
-          <Inbox
-            invitations={invitations.data ?? []}
-            loading={invitations.isPending}
-            error={invitations.error}
-          />
-        )}
-        {page === 'settings' && <Settings account={account} />}
+        {renderPage()}
       </main>
     </div>
   );

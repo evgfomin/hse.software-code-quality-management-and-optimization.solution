@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from pathlib import PurePosixPath
 from typing import Annotated
 from urllib.parse import quote
@@ -64,6 +65,18 @@ def board_card(board_id: UUID, card_id: UUID, db: Db) -> Card:
     return card
 
 
+def card_attachment(card_id: UUID, attachment_id: UUID, db: Db) -> Attachment:
+    attachment = db.scalar(
+        select(Attachment).where(
+            Attachment.id == attachment_id,
+            Attachment.card_id == card_id,
+        )
+    )
+    if attachment is None:
+        raise HTTPException(404, "Файл не найден.")
+    return attachment
+
+
 def can_assign(board_id: UUID, assignee_id: UUID | None, db: Db) -> None:
     if assignee_id is not None and db.get(BoardMember, (board_id, assignee_id)) is None:
         raise HTTPException(422, "Исполнитель должен быть участником доски.")
@@ -116,6 +129,17 @@ def get_board(board_id: UUID, user: CurrentUser, db: Db) -> BoardDetail:
         .where(Card.board_id == board_id)
         .order_by(Attachment.created_at, Attachment.id)
     )
+    return BoardDetail(
+        **BoardSummary.model_validate(board).model_dump(),
+        members=[UserSummary.model_validate(member) for member in members],
+        columns=assemble_columns(columns, cards, attachments),
+    )
+
+
+def assemble_columns(
+    columns: Iterable[BoardColumn], cards: Iterable[Card], attachments: Iterable[Attachment]
+) -> list[ColumnSummary]:
+    """Group cards and attachments without changing the order supplied by the queries."""
     files_by_card: dict[UUID, list[AttachmentSummary]] = {}
     for attachment in attachments:
         files_by_card.setdefault(attachment.card_id, []).append(
@@ -136,16 +160,10 @@ def get_board(board_id: UUID, user: CurrentUser, db: Db) -> BoardDetail:
                 attachments=files_by_card.get(card.id, []),
             )
         )
-    return BoardDetail(
-        **BoardSummary.model_validate(board).model_dump(),
-        members=[UserSummary.model_validate(member) for member in members],
-        columns=[
-            ColumnSummary(
-                id=column.id, title=column.title, cards=cards_by_column.get(column.id, [])
-            )
-            for column in columns
-        ],
-    )
+    return [
+        ColumnSummary(id=column.id, title=column.title, cards=cards_by_column.get(column.id, []))
+        for column in columns
+    ]
 
 
 @router.patch("/{board_id}", response_model=BoardSummary)
@@ -326,14 +344,7 @@ def download_attachment(
 ) -> Response:
     member_board(board_id, user, db)
     board_card(board_id, card_id, db)
-    attachment = db.scalar(
-        select(Attachment).where(
-            Attachment.id == attachment_id,
-            Attachment.card_id == card_id,
-        )
-    )
-    if attachment is None:
-        raise HTTPException(404, "Файл не найден.")
+    attachment = card_attachment(card_id, attachment_id, db)
     return Response(
         attachment.content,
         media_type="application/octet-stream",
@@ -355,14 +366,7 @@ def delete_attachment(
 ) -> None:
     member_board(board_id, user, db, lock=True)
     card = board_card(board_id, card_id, db)
-    attachment = db.scalar(
-        select(Attachment).where(
-            Attachment.id == attachment_id,
-            Attachment.card_id == card_id,
-        )
-    )
-    if attachment is None:
-        raise HTTPException(404, "Файл не найден.")
+    attachment = card_attachment(card_id, attachment_id, db)
     db.delete(attachment)
     card.updated_at = utcnow()
     db.commit()

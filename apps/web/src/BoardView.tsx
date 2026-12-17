@@ -18,7 +18,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import {
   api,
   boardKey,
@@ -29,14 +29,9 @@ import {
   type Column,
   type User,
 } from './api';
-import { CardForm } from './CardForm';
-import { BoardForm } from './Home';
-import { Avatar, Modal, Notice, Pending } from './ui';
-
-type Dialog =
-  | { kind: 'board' | 'invite' }
-  | { kind: 'column'; column?: Column }
-  | { kind: 'card'; columnId: string; cardId?: string };
+import { applyMove, findCard, moveFromDrop, type CardDrop, type Move } from './boardCards';
+import { BoardDialog, type Dialog } from './BoardDialog';
+import { Avatar, Notice, Pending } from './ui';
 
 type DropData = {
   columnId: string;
@@ -44,7 +39,22 @@ type DropData = {
   cardId?: string;
 };
 
-type Move = { cardId: string; column_id: string; before_card_id: string | null };
+function readCardDrop({ active, over }: DragEndEvent): CardDrop | null {
+  const source = active.data.current as DropData | undefined;
+  const target = over?.data.current as DropData | undefined;
+  if (!source?.cardId || !target) return null;
+
+  const dragged = active.rect.current.translated;
+  const rect = over?.rect;
+  return {
+    cardId: source.cardId,
+    columnId: target.columnId,
+    targetCardId: target.cardId,
+    belowTarget: Boolean(
+      dragged && rect && dragged.top + dragged.height / 2 > rect.top + rect.height / 2,
+    ),
+  };
+}
 
 const collisionDetection: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
@@ -57,113 +67,6 @@ const collisionDetection: CollisionDetection = (args) => {
     droppableContainers: args.droppableContainers.filter((item) => item.id !== args.active.id),
   });
 };
-
-function InviteForm({ board, onClose }: { board: BoardDetail; onClose: () => void }) {
-  const send = useMutation({
-    mutationFn: (username: string) =>
-      api<void>(boardPath(board.id) + '/invitations', 'POST', { username }),
-  });
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const username = String(new FormData(event.currentTarget).get('username')).trim();
-    send.mutate(username);
-  }
-  return (
-    <Modal title="Пригласить на доску" onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <label>
-          Имя пользователя
-          <input
-            name="username"
-            required
-            minLength={3}
-            maxLength={32}
-            autoComplete="off"
-            disabled={send.isSuccess}
-          />
-        </label>
-        <Notice error={send.error} />
-        {send.isSuccess && (
-          <p className="success" role="status">
-            Приглашение отправлено.
-          </p>
-        )}
-        <footer className="form-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
-            {send.isSuccess ? 'Готово' : 'Отмена'}
-          </button>
-          {!send.isSuccess && (
-            <button type="submit" className="button primary" disabled={send.isPending}>
-              Отправить
-            </button>
-          )}
-        </footer>
-      </form>
-    </Modal>
-  );
-}
-
-function ColumnForm({
-  boardId,
-  column,
-  onClose,
-}: {
-  boardId: string;
-  column?: Column;
-  onClose: () => void;
-}) {
-  const client = useQueryClient();
-  const endpoint = boardPath(boardId) + '/columns' + (column ? '/' + column.id : '');
-  const onSuccess = () => {
-    void client.invalidateQueries({ queryKey: boardKey(boardId) });
-    onClose();
-  };
-  const save = useMutation({
-    mutationFn: (title: string) => api<void>(endpoint, column ? 'PATCH' : 'POST', { title }),
-    onSuccess,
-  });
-  const remove = useMutation({ mutationFn: () => api<void>(endpoint, 'DELETE'), onSuccess });
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    save.mutate(String(new FormData(event.currentTarget).get('title')).trim());
-  }
-  return (
-    <Modal title={column ? 'Настройки колонки' : 'Новая колонка'} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <label>
-          Название
-          <input name="title" required maxLength={100} defaultValue={column?.title} />
-        </label>
-        <Notice error={save.error ?? remove.error} />
-        {column && column.cards.length > 0 && (
-          <p className="field-note">Удалить можно только пустую колонку.</p>
-        )}
-        <footer className="form-actions">
-          {column && (
-            <button
-              type="button"
-              className="button danger push-left"
-              disabled={column.cards.length > 0 || save.isPending || remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              Удалить колонку
-            </button>
-          )}
-          <button type="button" className="button secondary" onClick={onClose}>
-            Отмена
-          </button>
-          <button
-            type="submit"
-            className="button primary"
-            disabled={save.isPending || remove.isPending}
-          >
-            {column ? 'Сохранить' : 'Добавить'}
-          </button>
-        </footer>
-      </form>
-    </Modal>
-  );
-}
 
 function CardContent({ card, assignee }: { card: Card; assignee?: User }) {
   return (
@@ -287,34 +190,10 @@ function BoardLane({
   );
 }
 
-function applyMove(board: BoardDetail, move: Move): BoardDetail {
-  const card = board.columns.flatMap((column) => column.cards).find(({ id }) => id === move.cardId);
-  if (!card) return board;
-  return {
-    ...board,
-    columns: board.columns.map((column) => {
-      if (column.id !== move.column_id && column.id !== card.column_id) return column;
-      const cards = column.cards.filter(({ id }) => id !== card.id);
-      if (column.id === move.column_id) {
-        const index = cards.findIndex(({ id }) => id === move.before_card_id);
-        cards.splice(index < 0 ? cards.length : index, 0, { ...card, column_id: move.column_id });
-      }
-      return { ...column, cards };
-    }),
-  };
-}
-
-export function BoardView({ boardId, userId }: { boardId: string; userId: string }) {
+function useCardMove(boardId: string) {
   const client = useQueryClient();
   const queryKey = boardKey(boardId);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [activeCardId, setActiveCardId] = useState<string | null>(null);
-  const boardQuery = useQuery({
-    queryKey,
-    queryFn: () => api<BoardDetail>(boardPath(boardId)),
-    refetchInterval: 15_000,
-  });
-  const move = useMutation({
+  return useMutation({
     mutationFn: ({ cardId, ...body }: Move) =>
       api<void>(cardPath(boardId, cardId) + '/position', 'PATCH', body),
     onMutate: async (target) => {
@@ -328,6 +207,17 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
     },
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
+}
+
+export function BoardView({ boardId, userId }: { boardId: string; userId: string }) {
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const boardQuery = useQuery({
+    queryKey: boardKey(boardId),
+    queryFn: () => api<BoardDetail>(boardPath(boardId)),
+    refetchInterval: 15_000,
+  });
+  const move = useCardMove(boardId);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -343,37 +233,15 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
       </div>
     );
 
-  const cards = board.columns.flatMap((column) => column.cards);
-  const active = cards.find((card) => card.id === activeCardId);
-  const selected =
-    dialog?.kind === 'card' ? cards.find((card) => card.id === dialog.cardId) : undefined;
-  const close = () => setDialog(null);
+  const active = findCard(board, activeCardId);
 
-  function finishDrag(event: DragEndEvent) {
+  const finishDrag = (event: DragEndEvent) => {
     setActiveCardId(null);
-    const source = event.active.data.current as DropData | undefined;
-    const target = event.over?.data.current as DropData | undefined;
-    if (!source?.cardId || !target || source.cardId === target.cardId || !board) return;
-    const destination = board.columns.find((column) => column.id === target.columnId);
-    if (!destination) return;
-    let beforeId = target.cardId ?? null;
-    if (target.cardId) {
-      const targetIndex = destination.cards.findIndex((card) => card.id === target.cardId);
-      const sourceIndex = destination.cards.findIndex((card) => card.id === source.cardId);
-      const translated = event.active.rect.current.translated;
-      const over = event.over?.rect;
-      const afterTarget =
-        sourceIndex >= 0
-          ? sourceIndex < targetIndex
-          : Boolean(
-              translated &&
-              over &&
-              translated.top + translated.height / 2 > over.top + over.height / 2,
-            );
-      if (afterTarget) beforeId = destination.cards[targetIndex + 1]?.id ?? null;
-    }
-    move.mutate({ cardId: source.cardId, column_id: target.columnId, before_card_id: beforeId });
-  }
+    const drop = readCardDrop(event);
+    if (!drop) return;
+    const target = moveFromDrop(board, drop);
+    if (target) move.mutate(target);
+  };
 
   return (
     <div className="board-page">
@@ -459,13 +327,13 @@ export function BoardView({ boardId, userId }: { boardId: string; userId: string
           )}
         </DragOverlay>
       </DndContext>
-      {dialog?.kind === 'board' && <BoardForm board={board} onClose={close} />}
-      {dialog?.kind === 'invite' && <InviteForm board={board} onClose={close} />}
-      {dialog?.kind === 'column' && (
-        <ColumnForm boardId={boardId} column={dialog.column} onClose={close} />
-      )}
-      {dialog?.kind === 'card' && (!dialog.cardId || selected) && (
-        <CardForm board={board} card={selected} columnId={dialog.columnId} onClose={close} />
+      {dialog && (
+        <BoardDialog
+          dialog={dialog}
+          boardId={boardId}
+          board={board}
+          onClose={() => setDialog(null)}
+        />
       )}
     </div>
   );
