@@ -1,10 +1,11 @@
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from app import boards
 from app.db import utcnow
+from app.models import Card
 
 
 def test_board_is_private_and_gets_ordered_default_columns(owner, board, new_user):
@@ -145,6 +146,39 @@ def test_card_creation_update_assignment_and_metadata(
     assert updated["created_at"] == card["created_at"]
     assert updated["updated_at"] > card["updated_at"]
     assert updated["column_id"] == doing["id"]
+
+
+def test_adding_and_moving_cards_respects_position_instead_of_uuid(owner, board, sessions):
+    client, author = owner
+    url, detail = board
+    column_id = detail["columns"][0]["id"]
+    # Порядок UUID противоположен порядку карточек в колонке.
+    with sessions() as db:
+        db.add_all(
+            Card(
+                id=UUID(int=card_id),
+                board_id=UUID(detail["id"]),
+                column_id=UUID(column_id),
+                author_id=UUID(author["id"]),
+                title=title,
+                position=position,
+            )
+            for position, (card_id, title) in enumerate([(2, "Первая"), (1, "Вторая")])
+        )
+        db.commit()
+
+    created = client.post(f"{url}/columns/{column_id}/cards", json={"title": "Новая"})
+    assert created.status_code == 204
+    cards = client.get(url).json()["columns"][0]["cards"]
+    assert [card["title"] for card in cards] == ["Первая", "Вторая", "Новая"]
+
+    moved = client.patch(
+        f"{url}/cards/{cards[2]['id']}/position",
+        json={"column_id": column_id, "before_card_id": cards[1]["id"]},
+    )
+    assert moved.status_code == 204
+    reordered = client.get(url).json()["columns"][0]["cards"]
+    assert [card["title"] for card in reordered] == ["Первая", "Новая", "Вторая"]
 
 
 def test_move_card_reorders_and_moves_between_columns(owner, board, make_card):

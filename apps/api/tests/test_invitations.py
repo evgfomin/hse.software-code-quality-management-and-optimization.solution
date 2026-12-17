@@ -70,6 +70,49 @@ def test_decline_records_history_and_allows_renewed_invitation(owner, board, new
     assert {item["status"] for item in inbox(invitee)} == {"declined", "pending"}
 
 
+def test_same_user_can_have_pending_invitations_to_two_boards(owner, board, new_user):
+    viewer, _ = owner
+    invitee, account = new_user("invitee")
+    url, detail = board
+    other = viewer.post("/api/boards", json={"title": "Вторая доска"})
+    assert other.status_code == 201
+    other_id = other.json()["id"]
+
+    assert send(viewer, url, account["username"]).status_code == 204
+    assert send(viewer, f"/api/boards/{other_id}", account["username"]).status_code == 204
+    assert {(item["board_id"], item["status"]) for item in inbox(invitee)} == {
+        (detail["id"], "pending"),
+        (other_id, "pending"),
+    }
+
+
+def test_same_board_can_have_pending_invitations_for_two_users(owner, board, new_user):
+    viewer, _ = owner
+    first, _ = new_user("first")
+    second, _ = new_user("second")
+    url, detail = board
+
+    assert send(viewer, url, "first").status_code == 204
+    assert send(viewer, url, "second").status_code == 204
+    for recipient in (first, second):
+        (invitation,) = inbox(recipient)
+        assert invitation["board_id"] == detail["id"]
+        assert invitation["status"] == "pending"
+
+
+def test_unknown_invitation_id_cannot_accept_a_pending_invitation(owner, board, new_user):
+    viewer, _ = owner
+    invitee, account = new_user("invitee")
+    url, _ = board
+    assert send(viewer, url, account["username"]).status_code == 204
+    pending = inbox(invitee)
+    assert pending[0]["status"] == "pending"
+
+    assert decide(invitee, str(uuid4()), "accepted").status_code == 404
+    assert inbox(invitee) == pending
+    assert invitee.get(url).status_code == 404
+
+
 def test_invitation_preference_blocks_new_invites(owner, board, new_user):
     viewer, _account = owner
     invitee, account = new_user("invitee")
