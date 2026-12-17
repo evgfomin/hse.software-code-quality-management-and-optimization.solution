@@ -58,7 +58,7 @@ describe('SignIn', () => {
     );
   });
 
-  it('shows a failed login and clears the error when switching tabs', async () => {
+  it('clears the failed login and its credentials when switching to registration', async () => {
     mockApi({
       'POST /api/auth/login': json({ detail: 'Неверное имя пользователя или пароль.' }, 401),
     });
@@ -71,6 +71,9 @@ describe('SignIn', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Регистрация' }));
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Имя пользователя')).toHaveValue('');
+    expect(screen.getByLabelText(/^Пароль/)).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Войти с ключом доступа' })).toBeNull();
   });
 
   it('signs in with a discoverable passkey without entering a username', async () => {
