@@ -7,7 +7,8 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app import boards, invitations
-from app.models import Board, BoardColumn, BoardMember, Card, Invitation, User
+from app.db import utcnow
+from app.models import Attachment, Board, BoardColumn, BoardMember, Card, Invitation, User
 from app.schemas import BoardInput, CardMove, CardUpdate, InviteDecision, InviteInput
 
 
@@ -18,6 +19,44 @@ def session_with(*rows):
     db.scalar.side_effect = lambda query: records.get(query.column_descriptions[0]["entity"])
     db.get.return_value = records.get(BoardMember)
     return db
+
+
+def test_assemble_columns_preserves_order_and_groups_by_card_and_column():
+    now = utcnow()
+    todo = BoardColumn(id=uuid4(), title="Todo")
+    doing = BoardColumn(id=uuid4(), title="Doing")
+    done = BoardColumn(id=uuid4(), title="Done")
+
+    def card_in(column, title):
+        return Card(
+            id=uuid4(),
+            column_id=column.id,
+            title=title,
+            description="",
+            author_id=uuid4(),
+            created_at=now,
+            updated_at=now,
+        )
+
+    def file_for(card, filename):
+        return Attachment(id=uuid4(), card_id=card.id, filename=filename, size=1, created_at=now)
+
+    first = card_in(todo, "Plan")
+    second = card_in(todo, "Build")
+    finished = card_in(done, "Draft")
+    columns = boards.assemble_columns(
+        [todo, doing, done],
+        [first, finished, second],
+        [file_for(first, "z.txt"), file_for(finished, "draft.txt"), file_for(first, "a.txt")],
+    )
+
+    assert [column.id for column in columns] == [todo.id, doing.id, done.id]
+    assert [card.id for card in columns[0].cards] == [first.id, second.id]
+    assert [file.filename for file in columns[0].cards[0].attachments] == ["z.txt", "a.txt"]
+    assert columns[0].cards[1].attachments == []
+    assert columns[1].cards == []
+    assert [card.id for card in columns[2].cards] == [finished.id]
+    assert [file.filename for file in columns[2].cards[0].attachments] == ["draft.txt"]
 
 
 def test_only_the_owner_can_edit_board_settings():
