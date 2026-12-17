@@ -99,3 +99,4 @@ npm run test:coverage
 - [Ревью MVP](REVIEW.md)
 - [Бэклог технического долга](TODO.md)
 - [Анализ кода MVP](ANALYSIS.md)
+- [Рефакторинг и сравнение метрик](REFACTORING.md)
