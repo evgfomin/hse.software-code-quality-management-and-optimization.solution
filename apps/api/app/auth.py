@@ -61,21 +61,29 @@ def start_session(db: Session, request: Request, response: Response, user: User)
     db.execute(delete(LoginSession).where(LoginSession.expires_at <= utcnow()))
     if COOKIE_NAME in request.cookies:
         db.execute(delete(LoginSession).where(LoginSession.token_hash == session_hash(request)))
-    db.add(LoginSession(
-        token_hash=hashlib.sha256(token.encode()).hexdigest(),
-        user_id=user.id,
-        expires_at=utcnow() + SESSION_AGE,
-    ))
+    db.add(
+        LoginSession(
+            token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            user_id=user.id,
+            expires_at=utcnow() + SESSION_AGE,
+        )
+    )
     db.commit()
     response.set_cookie(
-        COOKIE_NAME, token, max_age=int(SESSION_AGE.total_seconds()),
-        httponly=True, secure=APP_ORIGIN.startswith("https://"), samesite="lax",
+        COOKIE_NAME,
+        token,
+        max_age=int(SESSION_AGE.total_seconds()),
+        httponly=True,
+        secure=APP_ORIGIN.startswith("https://"),
+        samesite="lax",
     )
 
 
 def get_current_user(request: Request, db: Db) -> User:
     user = db.scalar(
-        select(User).join(LoginSession, LoginSession.user_id == User.id).where(
+        select(User)
+        .join(LoginSession, LoginSession.user_id == User.id)
+        .where(
             LoginSession.token_hash == session_hash(request),
             LoginSession.expires_at > utcnow(),
         )
@@ -91,7 +99,8 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 @router.post("/auth/register", response_model=Account, status_code=201)
 def register(body: Credentials, request: Request, response: Response, db: Db) -> User:
     user = User(
-        username=body.username, username_key=username_key(body.username),
+        username=body.username,
+        username_key=username_key(body.username),
         password_hash=hasher.hash(body.password),
     )
     db.add(user)
@@ -123,7 +132,10 @@ def logout(request: Request, response: Response, db: Db) -> None:
     db.execute(delete(LoginSession).where(LoginSession.token_hash == session_hash(request)))
     db.commit()
     response.delete_cookie(
-        COOKIE_NAME, httponly=True, secure=APP_ORIGIN.startswith("https://"), samesite="lax",
+        COOKIE_NAME,
+        httponly=True,
+        secure=APP_ORIGIN.startswith("https://"),
+        samesite="lax",
     )
 
 
@@ -136,7 +148,9 @@ def account(user: CurrentUser) -> User:
 def update_account(body: AccountUpdate, user: CurrentUser, db: Db) -> User:
     # Invitation creation takes the same row lock before checking the preference.
     locked_user = db.scalar(
-        select(User).where(User.id == user.id).with_for_update()
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
         .execution_options(populate_existing=True)
     )
     assert locked_user is not None
@@ -145,10 +159,14 @@ def update_account(body: AccountUpdate, user: CurrentUser, db: Db) -> User:
     return locked_user
 
 
-def save_challenge(db: Session, purpose: str, options, binding: str | None = None) -> PasskeyOptions:
+def save_challenge(
+    db: Session, purpose: str, options, binding: str | None = None
+) -> PasskeyOptions:
     db.execute(delete(PasskeyChallenge).where(PasskeyChallenge.expires_at <= utcnow()))
     record = PasskeyChallenge(
-        purpose=purpose, challenge=options.challenge, session_hash=binding,
+        purpose=purpose,
+        challenge=options.challenge,
+        session_hash=binding,
         expires_at=utcnow() + CHALLENGE_AGE,
     )
     db.add(record)
@@ -156,14 +174,18 @@ def save_challenge(db: Session, purpose: str, options, binding: str | None = Non
     return PasskeyOptions(challenge_id=record.id, options=json.loads(options_to_json(options)))
 
 
-def consume_challenge(db: Session, challenge_id: UUID, purpose: str, binding: str | None = None) -> bytes:
+def consume_challenge(
+    db: Session, challenge_id: UUID, purpose: str, binding: str | None = None
+) -> bytes:
     challenge = db.scalar(
-        delete(PasskeyChallenge).where(
+        delete(PasskeyChallenge)
+        .where(
             PasskeyChallenge.id == challenge_id,
             PasskeyChallenge.purpose == purpose,
             PasskeyChallenge.session_hash == binding,
             PasskeyChallenge.expires_at > utcnow(),
-        ).returning(PasskeyChallenge.challenge)
+        )
+        .returning(PasskeyChallenge.challenge)
     )
     db.commit()
     if challenge is None:
@@ -173,9 +195,9 @@ def consume_challenge(db: Session, challenge_id: UUID, purpose: str, binding: st
 
 @router.get("/account/passkeys", response_model=list[PasskeySummary])
 def passkeys(user: CurrentUser, db: Db) -> list[Passkey]:
-    return list(db.scalars(
-        select(Passkey).where(Passkey.user_id == user.id).order_by(Passkey.created_at)
-    ))
+    return list(
+        db.scalars(select(Passkey).where(Passkey.user_id == user.id).order_by(Passkey.created_at))
+    )
 
 
 @router.post("/account/passkeys/options", response_model=PasskeyOptions)
@@ -197,19 +219,27 @@ def registration_options(request: Request, user: CurrentUser, db: Db) -> Passkey
 
 @router.post("/account/passkeys", response_model=PasskeySummary, status_code=201)
 def register_passkey(
-    body: PasskeyVerification, request: Request, user: CurrentUser, db: Db,
+    body: PasskeyVerification,
+    request: Request,
+    user: CurrentUser,
+    db: Db,
 ) -> Passkey:
     challenge = consume_challenge(db, body.challenge_id, "registration", session_hash(request))
     try:
         verified = verify_registration_response(
-            credential=body.credential, expected_challenge=challenge,
-            expected_rp_id=RP_ID, expected_origin=APP_ORIGIN, require_user_verification=True,
+            credential=body.credential,
+            expected_challenge=challenge,
+            expected_rp_id=RP_ID,
+            expected_origin=APP_ORIGIN,
+            require_user_verification=True,
         )
     except (WebAuthnException, ValueError, TypeError) as exc:
         raise HTTPException(400, "Не удалось подтвердить ключ доступа.") from exc
     passkey = Passkey(
-        user_id=user.id, credential_id=verified.credential_id,
-        public_key=verified.credential_public_key, sign_count=verified.sign_count,
+        user_id=user.id,
+        credential_id=verified.credential_id,
+        public_key=verified.credential_public_key,
+        sign_count=verified.sign_count,
     )
     db.add(passkey)
     try:
@@ -228,14 +258,18 @@ def remove_passkey(key_id: UUID, user: CurrentUser, db: Db) -> None:
 @router.post("/auth/passkeys/options", response_model=PasskeyOptions)
 def authentication_options(db: Db) -> PasskeyOptions:
     options = generate_authentication_options(
-        rp_id=RP_ID, user_verification=UserVerificationRequirement.REQUIRED,
+        rp_id=RP_ID,
+        user_verification=UserVerificationRequirement.REQUIRED,
     )
     return save_challenge(db, "authentication", options)
 
 
 @router.post("/auth/passkeys", response_model=Account)
 def authenticate_passkey(
-    body: PasskeyVerification, request: Request, response: Response, db: Db,
+    body: PasskeyVerification,
+    request: Request,
+    response: Response,
+    db: Db,
 ) -> User:
     challenge = consume_challenge(db, body.challenge_id, "authentication")
     try:
@@ -246,10 +280,13 @@ def authenticate_passkey(
         if passkey is None or credential.response.user_handle != passkey.user_id.bytes:
             raise HTTPException(401, "Ключ доступа не найден.")
         verified = verify_authentication_response(
-            credential=credential, expected_challenge=challenge,
-            expected_rp_id=RP_ID, expected_origin=APP_ORIGIN,
+            credential=credential,
+            expected_challenge=challenge,
+            expected_rp_id=RP_ID,
+            expected_origin=APP_ORIGIN,
             credential_public_key=passkey.public_key,
-            credential_current_sign_count=passkey.sign_count, require_user_verification=True,
+            credential_current_sign_count=passkey.sign_count,
+            require_user_verification=True,
         )
     except (WebAuthnException, ValueError, TypeError) as exc:
         raise HTTPException(401, "Не удалось войти с ключом доступа.") from exc

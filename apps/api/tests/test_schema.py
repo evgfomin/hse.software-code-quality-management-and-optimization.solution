@@ -16,11 +16,14 @@ from app.models import User
 from app.schemas import CardInput, Credentials, username_key
 
 
-@pytest.mark.parametrize("value, normalized", [
-    ("Ａlice", "alice"),
-    ("МАША", "маша"),
-    ("Straße", "strasse"),
-])
+@pytest.mark.parametrize(
+    "value, normalized",
+    [
+        ("Ａlice", "alice"),
+        ("МАША", "маша"),
+        ("Straße", "strasse"),
+    ],
+)
 def test_normalized_username(value, normalized):
     assert username_key(value) == normalized
 
@@ -35,12 +38,15 @@ def test_schemas_trim_titles_and_usernames_without_changing_passwords():
     assert card.assignee_id is None
 
 
-@pytest.mark.parametrize("fields", [
-    {"title": "  "},
-    {"title": "x" * 161},
-    {"title": "Задача", "description": "d" * 10001},
-    {"title": "Задача", "assignee_id": "not-a-uuid"},
-])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"title": "  "},
+        {"title": "x" * 161},
+        {"title": "Задача", "description": "d" * 10001},
+        {"title": "Задача", "assignee_id": "not-a-uuid"},
+    ],
+)
 def test_card_schema_rejects_invalid_fields(fields):
     with pytest.raises(ValidationError):
         CardInput(**fields)

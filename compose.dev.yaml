@@ -1,0 +1,8 @@
+name: kanban-dev
+
+services:
+  api:
+    build:
+      target: dev
+    volumes:
+      - ./apps/api:/app

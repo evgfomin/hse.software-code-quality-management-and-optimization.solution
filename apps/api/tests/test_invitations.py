@@ -39,12 +39,14 @@ def test_invitation_grants_access_only_after_accepting(owner, board, new_user, m
     assert decide(invitee, invitation["id"], "declined").status_code == 409
     assert inbox(invitee)[0]["status"] == "accepted"
     assert invitee.get("/api/boards").json()[0]["id"] == detail["id"]
-    assert {member["id"] for member in invitee.get(url).json()["members"]} == {author["id"], account["id"]}
+    assert {member["id"] for member in invitee.get(url).json()["members"]} == {
+        author["id"],
+        account["id"],
+    }
 
     assert invitee.patch(url, json={"title": "Переименование участником"}).status_code == 403
     assert invitee.post(url + "/columns", json={"title": "Ревью"}).status_code == 204
-    todo = detail["columns"][0]["id"]
-    card = make_card(invitee, url, todo, assignee_id=author["id"])
+    card = make_card(invitee, url, detail["columns"][0]["id"], assignee_id=author["id"])
     assert card["author_id"] == account["id"]
     assert card["assignee_id"] == author["id"]
     assert send(invitee, url, third_account["username"]).status_code == 204

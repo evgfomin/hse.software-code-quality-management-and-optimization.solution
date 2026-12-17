@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.db import utcnow
 from app.models import Passkey, PasskeyChallenge
 
-from conftest import TEST_ORIGIN, TEST_PASSWORD, api_timestamp
+from conftest import TEST_ORIGIN, api_timestamp, login_as
 
 
 def b64(value):
@@ -28,13 +28,22 @@ class SoftwarePasskey:
     def credential(self, **response):
         identifier = b64(self.credential_id)
         return {
-            "id": identifier, "rawId": identifier, "type": "public-key",
-            "response": response, "clientExtensionResults": {},
+            "id": identifier,
+            "rawId": identifier,
+            "type": "public-key",
+            "response": response,
+            "clientExtensionResults": {},
         }
 
     def registration(self, options, *, origin=TEST_ORIGIN, flags=0x45):
         public_key = self.private_key.public_key().public_numbers()
-        cose_key = {1: 2, 3: -7, -1: 1, -2: public_key.x.to_bytes(32, "big"), -3: public_key.y.to_bytes(32, "big")}
+        cose_key = {
+            1: 2,
+            3: -7,
+            -1: 1,
+            -2: public_key.x.to_bytes(32, "big"),
+            -3: public_key.y.to_bytes(32, "big"),
+        }
         authenticator_data = (
             self.authenticator_data(options["rp"]["id"], flags, 0)
             + bytes(16)  # AAGUID
@@ -44,29 +53,37 @@ class SoftwarePasskey:
         )
         return self.credential(
             clientDataJSON=b64(self.client_data("webauthn.create", options, origin)),
-            attestationObject=b64(cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": authenticator_data})),
+            attestationObject=b64(
+                cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": authenticator_data})
+            ),
         )
 
     def assertion(self, options, user_id, *, counter=1, origin=TEST_ORIGIN):
         client_data = self.client_data("webauthn.get", options, origin)
         authenticator_data = self.authenticator_data(options["rpId"], 0x05, counter)
-        signature = self.private_key.sign(authenticator_data + sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
+        signature = self.private_key.sign(
+            authenticator_data + sha256(client_data).digest(), ec.ECDSA(hashes.SHA256())
+        )
         return self.credential(
-            authenticatorData=b64(authenticator_data), clientDataJSON=b64(client_data),
-            signature=b64(signature), userHandle=b64(UUID(user_id).bytes),
+            authenticatorData=b64(authenticator_data),
+            clientDataJSON=b64(client_data),
+            signature=b64(signature),
+            userHandle=b64(UUID(user_id).bytes),
         )
 
     @staticmethod
     def client_data(ceremony, options, origin):
-        return json.dumps({"type": ceremony, "challenge": options["challenge"], "origin": origin}).encode()
+        return json.dumps(
+            {"type": ceremony, "challenge": options["challenge"], "origin": origin}
+        ).encode()
 
     @staticmethod
     def authenticator_data(rp_id, flags, counter):
         return sha256(rp_id.encode()).digest() + bytes([flags]) + counter.to_bytes(4, "big")
 
 
-@pytest.fixture
-def passkey():
+@pytest.fixture(name="passkey")
+def passkey_fixture():
     return SoftwarePasskey()
 
 
@@ -84,17 +101,24 @@ def authentication_options(client):
 
 def register_key(client, passkey, **kwargs):
     request = registration_options(client)
-    return client.post("/api/account/passkeys", json={
-        "challenge_id": request["challenge_id"], "credential": passkey.registration(request["options"], **kwargs),
-    })
+    return client.post(
+        "/api/account/passkeys",
+        json={
+            "challenge_id": request["challenge_id"],
+            "credential": passkey.registration(request["options"], **kwargs),
+        },
+    )
 
 
 def authenticate(client, passkey, user_id, **kwargs):
     request = authentication_options(client)
-    return client.post("/api/auth/passkeys", json={
-        "challenge_id": request["challenge_id"],
-        "credential": passkey.assertion(request["options"], user_id, **kwargs),
-    })
+    return client.post(
+        "/api/auth/passkeys",
+        json={
+            "challenge_id": request["challenge_id"],
+            "credential": passkey.assertion(request["options"], user_id, **kwargs),
+        },
+    )
 
 
 def test_passkey_round_trip_and_sign_counter(owner, client, passkey, sessions):
@@ -104,17 +128,23 @@ def test_passkey_round_trip_and_sign_counter(owner, client, passkey, sessions):
     assert options["options"]["authenticatorSelection"]["userVerification"] == "required"
     assert logged_in.get("/api/account/passkeys").json() == []
     credential = passkey.registration(options["options"])
-    response = logged_in.post("/api/account/passkeys", json={
-        "challenge_id": options["challenge_id"], "credential": credential,
-    })
+    response = logged_in.post(
+        "/api/account/passkeys",
+        json={
+            "challenge_id": options["challenge_id"],
+            "credential": credential,
+        },
+    )
     assert response.status_code == 201, response.text
     created = response.json()
     assert set(created) == {"id", "created_at"}
     [stored] = logged_in.get("/api/account/passkeys").json()
     assert stored["id"] == created["id"]
     assert api_timestamp(stored["created_at"]) == api_timestamp(created["created_at"])
-    updated_options = registration_options(logged_in)["options"]
-    assert updated_options["excludeCredentials"][0]["id"] == credential["id"]
+    assert (
+        registration_options(logged_in)["options"]["excludeCredentials"][0]["id"]
+        == credential["id"]
+    )
 
     assertion_options = authentication_options(client)
     assert assertion_options["options"]["userVerification"] == "required"
@@ -137,19 +167,23 @@ def test_registration_challenge_is_bound_to_login_session(owner, client, passkey
     viewer, account = owner
     request = registration_options(viewer)
     payload = {
-        "challenge_id": request["challenge_id"], "credential": passkey.registration(request["options"]),
+        "challenge_id": request["challenge_id"],
+        "credential": passkey.registration(request["options"]),
     }
-    assert client.post("/api/auth/login", json={"username": account["username"], "password": TEST_PASSWORD}).status_code == 200
+    login_as(client, account)
     assert client.post("/api/account/passkeys", json=payload).status_code == 400
     assert viewer.post("/api/account/passkeys", json=payload).status_code == 201
     assert viewer.post("/api/account/passkeys", json=payload).status_code == 400
     assert register_key(viewer, passkey).status_code == 409
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"origin": "http://localhost:9000"},
-    {"flags": 0x41},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"origin": "http://localhost:9000"},
+        {"flags": 0x41},
+    ],
+)
 def test_registration_rejects_bad_origin_or_missing_user_verification(owner, passkey, kwargs):
     client, _account = owner
     response = register_key(client, passkey, **kwargs)
@@ -164,9 +198,13 @@ def test_expired_challenge_is_rejected_and_pruned(client, sessions, passkey):
         stored = db.get(PasskeyChallenge, challenge_id)
         stored.expires_at = utcnow() - timedelta(seconds=1)
         db.commit()
-    response = client.post("/api/auth/passkeys", json={
-        "challenge_id": str(challenge_id), "credential": passkey.assertion(request["options"], str(uuid4())),
-    })
+    response = client.post(
+        "/api/auth/passkeys",
+        json={
+            "challenge_id": str(challenge_id),
+            "credential": passkey.assertion(request["options"], str(uuid4())),
+        },
+    )
     assert response.status_code == 400
     authentication_options(client)
     with sessions() as db:
@@ -177,7 +215,10 @@ def test_authentication_rejects_wrong_account_bad_signature_and_bad_origin(owner
     viewer, account = owner
     assert register_key(viewer, passkey).status_code == 201
     assert authenticate(client, passkey, str(uuid4())).status_code == 401
-    assert authenticate(client, passkey, account["id"], origin="http://localhost:9000").status_code == 401
+    assert (
+        authenticate(client, passkey, account["id"], origin="http://localhost:9000").status_code
+        == 401
+    )
 
     request = authentication_options(client)
     credential = passkey.assertion(request["options"], account["id"])

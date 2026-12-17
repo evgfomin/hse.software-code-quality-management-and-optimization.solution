@@ -25,7 +25,8 @@ async def protect_api(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def invalid_request(_request: Request, _exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
-        {"detail": "Проверьте заполнение полей и попробуйте ещё раз."}, status_code=422,
+        {"detail": "Проверьте заполнение полей и попробуйте ещё раз."},
+        status_code=422,
     )
 
 
