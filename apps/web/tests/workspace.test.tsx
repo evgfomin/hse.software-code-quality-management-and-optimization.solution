@@ -2,10 +2,36 @@ import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/App';
 import { Home } from '../src/Home';
-import { board, boardId, invitation, member, owner } from './fixtures';
+import { board, boardId, boardUrl, invitation, member, owner } from './fixtures';
 import { json, mockApi, noContent, renderPage } from './support';
 
 describe('App', () => {
+  it('opens a board by its URL and keeps the boards tab active', async () => {
+    window.history.replaceState(null, '', '/#board/' + boardId);
+    mockApi({
+      'GET /api/account': json(owner),
+      'GET /api/invitations': json([]),
+      ['GET ' + boardUrl]: json(board),
+    });
+    const { user } = renderPage(<App />);
+    expect(await screen.findByRole('heading', { name: board.title })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Мои доски' })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByRole('link', { name: 'Перейти к содержимому' }));
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(window.location.hash).toBe('#board/' + boardId);
+  });
+
+  it('falls back to the board list for an invalid board ID', async () => {
+    window.history.replaceState(null, '', '/#board/invalid');
+    mockApi({
+      'GET /api/account': json(owner),
+      'GET /api/invitations': json([]),
+      'GET /api/boards': json([]),
+    });
+    renderPage(<App />);
+    expect(await screen.findByRole('heading', { name: 'Мои доски' })).toBeInTheDocument();
+  });
+
   it('signs in, navigates the workspace, and logs out', async () => {
     const fetch = mockApi({
       'GET /api/account': json({ detail: 'Войдите в аккаунт.' }, 401),

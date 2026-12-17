@@ -25,14 +25,18 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
 const cardUrl = boardUrl + '/cards/' + card.id;
 const openCard = () => screen.getByRole('button', { name: new RegExp('^' + card.title) });
 
-function drop(target: { columnId: string; cardId?: string } | null) {
-  const bounds = { width: 1, height: 1, top: 0, bottom: 1, left: 0, right: 1 };
+const bounds = { width: 100, height: 100, top: 0, bottom: 100, left: 0, right: 100 };
+
+function drop(
+  target: { columnId: string; cardId?: string } | null,
+  translated: typeof bounds | null = bounds,
+) {
   dnd.finish?.({
     activatorEvent: new KeyboardEvent('keydown'),
     active: {
       id: card.id,
       data: { current: { columnId: card.column_id, cardId: card.id } },
-      rect: { current: { initial: bounds, translated: bounds } },
+      rect: { current: { initial: bounds, translated } },
     },
     collisions: null,
     delta: { x: 0, y: 0 },
@@ -169,9 +173,43 @@ describe('BoardView', () => {
     expect(screen.getByRole('button', { name: 'Удалить колонку' })).toBeDisabled();
     expect(screen.getByText('Удалить можно только пустую колонку.')).toBeInTheDocument();
   });
+
+  it('keeps a column open if the server refuses its deletion', async () => {
+    mockApi({
+      ['GET ' + boardUrl]: json(board),
+      ['DELETE ' + boardUrl + '/columns/doing-id']: json({ detail: 'Колонка уже заполнена.' }, 409),
+    });
+    const { user } = renderPage(<BoardView boardId={boardId} userId={owner.id} />);
+    await user.click(await screen.findByRole('button', { name: 'Настройки колонки «В работе»' }));
+    await user.click(screen.getByRole('button', { name: 'Удалить колонку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Колонка уже заполнена.');
+    expect(screen.getByLabelText('Название')).toHaveValue('В работе');
+    await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('CardForm', () => {
+  it('shows changes to attachments and hides the editor if the card disappears', async () => {
+    mockApi({ ['GET ' + boardUrl]: json(board) });
+    const { user, client } = renderPage(<BoardView boardId={boardId} userId={owner.id} />);
+    await user.click(await screen.findByRole('button', { name: new RegExp('^' + card.title) }));
+    expect(screen.getByRole('link', { name: 'отчёт.txt' })).toBeInTheDocument();
+
+    const [todo, doing, done] = board.columns;
+    const empty = { ...todo, cards: [] };
+    const moved = { ...card, column_id: doing.id, attachments: [] };
+    client.setQueryData(boardKey(boardId), {
+      ...board,
+      columns: [empty, { ...doing, cards: [moved] }, done],
+    });
+    expect(await screen.findByText('Файлов пока нет.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toHaveValue(card.title);
+
+    client.setQueryData(boardKey(boardId), { ...board, columns: [empty, doing, done] });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('creates a card in the selected column with an assignee', async () => {
     const destination = boardUrl + '/columns/doing-id/cards';
     const fetch = mockApi({ ['GET ' + boardUrl]: json(board), ['POST ' + destination]: noContent });
@@ -226,6 +264,26 @@ describe('CardForm', () => {
         }),
       }),
     );
+  });
+
+  it('accepts a file at the 10 MiB limit and waits for the upload before saving', async () => {
+    let finish!: (response: Response) => void;
+    const upload = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const endpoint = cardUrl + '/attachments';
+    const fetch = mockApi({ ['GET ' + boardUrl]: json(board), ['POST ' + endpoint]: () => upload });
+    const { user } = renderPage(<BoardView boardId={boardId} userId={owner.id} />);
+    await user.click(await screen.findByRole('button', { name: new RegExp('^' + card.title) }));
+    const file = new File([], 'limit.txt');
+    Object.defineProperty(file, 'size', { value: 10 * 1024 * 1024 });
+    await user.upload(screen.getByLabelText(/^Прикрепить файл/), file);
+    const save = screen.getByRole('button', { name: 'Сохранить' });
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'POST' }));
+    finish(Response.json({ detail: 'Загрузка прервана.' }, { status: 409 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Загрузка прервана.');
+    expect(save).toBeEnabled();
   });
 
   it('rejects oversized uploads and uploads and removes a normal attachment', async () => {
@@ -285,6 +343,41 @@ describe('CardForm', () => {
 });
 
 describe('card drop', () => {
+  it.each([
+    { center: null, beforeId: 'target' },
+    { center: 49, beforeId: 'target' },
+    { center: 50, beforeId: 'target' },
+    { center: 51, beforeId: 'next' },
+  ])(
+    'inserts before $beforeId when dragged into another column at y=$center',
+    async ({ center, beforeId }) => {
+      const [todo, doing, done] = board.columns;
+      const target = { ...card, id: 'target', column_id: doing.id, title: 'Ревью' };
+      const next = { ...target, id: 'next', title: 'Отчёт' };
+      const detail = { ...board, columns: [todo, { ...doing, cards: [target, next] }, done] };
+      const endpoint = cardUrl + '/position';
+      const fetch = mockApi({
+        ['GET ' + boardUrl]: json(detail),
+        ['PATCH ' + endpoint]: noContent,
+      });
+      renderPage(<BoardView boardId={boardId} userId={owner.id} />);
+      await screen.findByRole('heading', { name: board.title });
+
+      const translated =
+        center === null ? null : { ...bounds, top: center - 20, bottom: center + 20, height: 40 };
+      await act(async () => drop({ columnId: doing.id, cardId: target.id }, translated));
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          endpoint,
+          expect.objectContaining({
+            method: 'PATCH',
+            body: JSON.stringify({ column_id: doing.id, before_card_id: beforeId }),
+          }),
+        ),
+      );
+    },
+  );
+
   it('optimistically changes the status and rolls back a failed move', async () => {
     let resolve!: (response: Response) => void;
     const request = new Promise<Response>((finish) => {
@@ -318,7 +411,7 @@ describe('card drop', () => {
     );
   });
 
-  it('ignores a drop outside the board and persists order within a column', async () => {
+  it('ignores missing targets and persists order within a column', async () => {
     const second = { ...card, id: 'card-2', title: 'Ревью' };
     const third = { ...card, id: 'card-3', title: 'Подготовить отчёт' };
     let detail = {
@@ -342,6 +435,7 @@ describe('card drop', () => {
     renderPage(<BoardView boardId={boardId} userId={owner.id} />);
     await screen.findByRole('heading', { name: board.title });
     await act(async () => drop(null));
+    await act(async () => drop({ columnId: 'missing-column' }));
     expect(fetch).not.toHaveBeenCalledWith(endpoint, expect.anything());
     await act(async () => drop({ columnId: card.column_id, cardId: second.id }));
     await waitFor(() =>

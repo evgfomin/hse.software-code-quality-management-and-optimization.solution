@@ -45,6 +45,14 @@ describe('api', () => {
     await expect(api('/failed')).rejects.toMatchObject({ status, message });
   });
 
+  it('prefers the server detail to the default upload limit message', async () => {
+    mockApi({ 'POST /api/upload': json({ detail: 'Файл слишком большой.' }, 413) });
+    await expect(api('/upload', 'POST')).rejects.toMatchObject({
+      status: 413,
+      message: 'Файл слишком большой.',
+    });
+  });
+
   it('reports a network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')));
     await expect(api('/boards')).rejects.toThrow('Не удалось связаться с сервером.');
